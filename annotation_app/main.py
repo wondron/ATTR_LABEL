@@ -23,9 +23,12 @@ from fastapi.staticfiles import StaticFiles
 from starlette.types import Receive, Scope, Send
 
 from .config import (
+    ACCESSORY_TYPES,
     ANNOTATION_VERSION,
+    CONTAINER_TYPES,
     DEFAULT_DATA_DIR,
     FIELD_DEFINITIONS,
+    RACK_LEVELS,
     STATIC_DIR,
 )
 from .models import (
@@ -44,6 +47,11 @@ from .repository import (
     RevisionConflictError,
 )
 from .statistics import build_attribute_statistics
+from .shooting_plan import (
+    SHOOTING_PLAN_LIMITS,
+    ShootingPlanRequest,
+    build_shooting_plan,
+)
 from .watcher import DirectoryChange, DirectorySyncService, FileStamp, ImageRecord
 
 
@@ -552,7 +560,15 @@ def create_app(
     ) -> Response:
         path = request.url.path
         is_health_check = path == "/api/v1/health"
-        is_data_api = path.startswith("/api/v1/") and not is_health_check
+        is_plan_api = (
+            path == "/api/v1/shooting-plan"
+            or path.startswith("/api/v1/shooting-plan/")
+        )
+        is_data_api = (
+            path.startswith("/api/v1/")
+            and not is_health_check
+            and not is_plan_api
+        )
         should_create = path == "/" or is_data_api
         client_session, created = await resolve_client_session(
             request.cookies.get(CLIENT_SESSION_COOKIE),
@@ -583,7 +599,9 @@ def create_app(
         response = await call_next(request)
         if (
             request.url.path == "/"
+            or request.url.path == "/shooting-plan"
             or request.url.path.startswith("/static/")
+            or request.url.path.startswith("/api/v1/shooting-plan")
             or request.url.path == "/api/v1/data-directories"
         ):
             response.headers["Cache-Control"] = "no-store, max-age=0"
@@ -629,6 +647,27 @@ def create_app(
             "directory_generation": current_generation,
             "fields": list(FIELD_DEFINITIONS),
         }
+
+    @app.get("/api/v1/shooting-plan/config")
+    async def get_shooting_plan_config() -> dict[str, Any]:
+        return {
+            "containers": list(CONTAINER_TYPES),
+            "accessories": list(ACCESSORY_TYPES),
+            "rack_levels": [int(level) for level in RACK_LEVELS if level.isdigit()],
+            "limits": SHOOTING_PLAN_LIMITS,
+        }
+
+    @app.post("/api/v1/shooting-plan")
+    def generate_shooting_plan(plan: ShootingPlanRequest) -> dict[str, Any]:
+        # FastAPI runs this synchronous CPU task outside the event loop, so
+        # generating a large plan does not block image browsing or live updates.
+        try:
+            return build_shooting_plan(plan)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail={"code": "invalid_shooting_plan", "message": str(exc)},
+            ) from exc
 
     @app.get("/api/v1/data-directories")
     async def browse_data_directories(
@@ -1269,6 +1308,10 @@ def create_app(
             "data_dir_writable": writable,
             "data_dir_searchable": searchable,
         }
+
+    @app.get("/shooting-plan", include_in_schema=False, response_model=None)
+    async def shooting_plan_page() -> Response:
+        return FileResponse(STATIC_DIR / "shooting-plan.html", media_type="text/html")
 
     @app.get("/", include_in_schema=False, response_model=None)
     async def index() -> Response:

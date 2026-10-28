@@ -250,6 +250,17 @@ select:focus-visible {
   white-space: nowrap;
 }
 
+.shooting-plan-link {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.shooting-plan-link:focus-visible {
+  outline: 3px solid rgba(36, 89, 211, 0.22);
+  outline-offset: 2px;
+}
+
 .statistics-button {
   flex: 0 0 auto;
   white-space: nowrap;
