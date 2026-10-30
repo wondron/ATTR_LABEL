@@ -264,6 +264,7 @@ def normalize_annotations(raw: Mapping[str, Any]) -> dict[str, Any]:
         "food_name": food_name,
         "food_count": normalize_food_count(raw.get("food_count")),
         "quality": normalize_quality(raw.get("quality")),
+        "main_food_quality": normalize_quality(raw.get("main_food_quality"), "main_food_quality"),
         "water_quality": normalize_quality(raw.get("water_quality"), "water_quality"),
         "device_model": normalize_device_model(raw.get("device_model")),
         "container_type": normalize_enum_list(

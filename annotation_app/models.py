@@ -16,6 +16,7 @@ class AnnotationValues(BaseModel):
     food_name: str = "无"
     food_count: int | None = Field(default=None, ge=0)
     quality: float | None = None
+    main_food_quality: float | None = None
     water_quality: float | None = None
     device_model: str | None = None
     container_type: list[str] = Field(default_factory=lambda: ["无"])
@@ -118,7 +119,7 @@ class SaveAnnotationRequest(BaseModel):
         require_exact_type("device_model", str, "字符串", nullable=True)
         require_exact_type("food_size", int, "整数", nullable=True)
 
-        for field_name in ("quality", "water_quality"):
+        for field_name in ("quality", "main_food_quality", "water_quality"):
             if field_name not in annotations or annotations[field_name] is None:
                 continue
             # JSON/JavaScript 不保留 215 与 215.0 的语义差异；后续规范化会

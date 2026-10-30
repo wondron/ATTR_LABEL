@@ -5,20 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>食物图像多属性标注台</title>
-  <link rel="stylesheet" href="/static/styles.css?v=annotation-filter-1">
+  <link rel="stylesheet" href="/static/styles.css?v=weight-meta-row-1">
   <link rel="stylesheet" href="/static/directory-browser.css?v=linux-realtime-stats-2">
   <style>
-    #annotationFields .field-grid--numbers .field-label {
+    #annotationFields .field-grid--numbers > .field .field-label {
       align-items: center;
     }
 
-    #annotationFields .field-grid--numbers .field-name {
+    #annotationFields .field-grid--numbers > .field .field-name {
       flex-direction: row;
       align-items: baseline;
       gap: 5px;
     }
 
-    #annotationFields .field-grid--numbers .field-name code {
+    #annotationFields .field-grid--numbers > .field .field-name code {
       display: inline;
     }
   </style>
@@ -206,15 +206,27 @@
                 <small class="field-error" id="foodCountError"></small>
               </label>
 
-              <label class="field" for="qualityInput">
-                <span class="field-label">
-                  <span class="field-name"><b>总重量（g）</b><code>quality</code></span>
-                  <span class="json-type" data-json-type="quality" title="默认 null">float | null</span>
-                </span>
-                <input id="qualityInput" name="quality" type="number" step="any" inputmode="decimal" placeholder="整数或小数" autocomplete="off" aria-describedby="qualityHelp qualityError">
-                <small class="field-help field-help--sr-only" id="qualityHelp">保存为浮点数；默认 <code data-json-default="quality">null</code></small>
-                <small class="field-error" id="qualityError"></small>
-              </label>
+              <div class="weight-fields">
+                <label class="field" for="qualityInput">
+                  <span class="field-label">
+                    <span class="field-name"><b>总重量（g）</b><code>quality</code></span>
+                    <span class="json-type" data-json-type="quality" title="默认 null">float | null</span>
+                  </span>
+                  <input id="qualityInput" name="quality" type="number" step="any" inputmode="decimal" placeholder="整数或小数" autocomplete="off" aria-describedby="qualityHelp qualityError">
+                  <small class="field-help field-help--sr-only" id="qualityHelp">保存为浮点数；默认 <code data-json-default="quality">null</code></small>
+                  <small class="field-error" id="qualityError"></small>
+                </label>
+
+                <label class="field" for="mainFoodQualityInput">
+                  <span class="field-label">
+                    <span class="field-name"><b>主食材重量（g）</b><code>main_food_quality</code></span>
+                    <span class="json-type" data-json-type="main_food_quality" title="默认 null">float | null</span>
+                  </span>
+                  <input id="mainFoodQualityInput" name="main_food_quality" type="number" step="any" inputmode="decimal" placeholder="整数或小数" autocomplete="off" aria-describedby="mainFoodQualityHelp mainFoodQualityError">
+                  <small class="field-help field-help--sr-only" id="mainFoodQualityHelp">保存为浮点数；默认 <code data-json-default="main_food_quality">null</code></small>
+                  <small class="field-error" id="mainFoodQualityError"></small>
+                </label>
+              </div>
 
               <label class="field" for="waterQualityInput">
                 <span class="field-label">
@@ -424,6 +436,6 @@
 
   <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
 
-  <script src="/static/app.js?v=water-quality-1" defer></script>
+  <script src="/static/app.js?v=main-food-quality-1" defer></script>
 </body>
 </html>

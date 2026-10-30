@@ -29,6 +29,7 @@ def sample_annotations(food_name: str = "包子") -> dict[str, object]:
         "food_name": food_name,
         "food_count": 2,
         "quality": 123.5,
+        "main_food_quality": 75.25,
         "water_quality": 25.5,
         "device_model": "C9277A",
         "container_type": ["陶瓷容器"],
@@ -141,7 +142,13 @@ class LinuxStatisticsTests(unittest.TestCase):
                     },
                 )
                 self.assertEqual(payload["directory_generation"], 0)
-                self.assertEqual(len(payload["fields"]), 9)
+                self.assertEqual(len(payload["fields"]), 10)
+                main_food_quality = next(
+                    field for field in payload["fields"] if field["name"] == "main_food_quality"
+                )
+                self.assertEqual(main_food_quality["label"], "主食材重量（g）")
+                self.assertEqual(main_food_quality["values"][0]["value"], 75.25)
+                self.assertEqual(main_food_quality["values"][0]["count"], 1)
                 water_quality = next(
                     field for field in payload["fields"] if field["name"] == "water_quality"
                 )
