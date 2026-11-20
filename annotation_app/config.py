@@ -8,7 +8,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DATA_DIR = PROJECT_ROOT / "10-temp_label"
 STATIC_DIR = Path(__file__).resolve().parent / "static"
-ANNOTATION_VERSION = "1.6"
+ANNOTATION_VERSION = "1.7"
 MISSING_REVISION = "__missing__"
 
 IMAGE_SUFFIXES = {
@@ -61,6 +61,14 @@ FIELD_DEFINITIONS = (
     {
         "name": "food_name",
         "label": "食物名称",
+        "type": "text",
+        "json_type": "string",
+        "multiple": False,
+        "default": "无",
+    },
+    {
+        "name": "recipe_name",
+        "label": "菜谱名称",
         "type": "text",
         "json_type": "string",
         "multiple": False,

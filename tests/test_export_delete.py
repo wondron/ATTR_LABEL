@@ -33,11 +33,14 @@ def make_image(path: Path) -> None:
     Image.new("RGB", (8, 6), (210, 130, 40)).save(path)
 
 
-def save_example(repository: AnnotationRepository, image_id: str, name: str = "包子") -> None:
+def save_example(
+    repository: AnnotationRepository, image_id: str, name: str = "包子", recipe_name: str = "蒸包子",
+) -> None:
     repository.save_annotation(
         image_id,
         AnnotationValues(
             food_name=name,
+            recipe_name=recipe_name,
             food_count=2,
             quality=123.5,
             main_food_quality=75.25,
@@ -61,12 +64,12 @@ class ExportDeleteTests(unittest.TestCase):
     def client(self) -> TestClient:
         return TestClient(create_app(self.root, allowed_data_roots=(self.root.parent,)))
 
-    def test_zip_contains_only_labeled_originals_and_eleven_typed_excel_columns(self) -> None:
+    def test_zip_contains_only_labeled_originals_and_twelve_typed_excel_columns(self) -> None:
         for name in ("子目录/同名.jpg", "另一个目录/同名.jpg", "未标注.jpg", "=1+1.jpg"):
             make_image(self.root / name)
         repository = AnnotationRepository(self.root)
         for name in ("子目录/同名.jpg", "另一个目录/同名.jpg", "=1+1.jpg"):
-            save_example(repository, name, '=HYPERLINK("https://example.invalid","文字")')
+            save_example(repository, name, '=HYPERLINK("https://example.invalid","文字")', "=1+2")
 
         generated = []
         def capture(*args, **kwargs):
@@ -96,14 +99,17 @@ class ExportDeleteTests(unittest.TestCase):
         sheet = workbook.active
         self.assertEqual(tuple(cell.value for cell in sheet[1]), EXCEL_HEADERS)
         self.assertEqual(sheet.max_row, 4)
-        self.assertEqual(sheet.max_column, 11)
-        self.assertEqual(sheet.cell(1, 5).value, "主食材重量")
-        self.assertEqual(sheet.cell(1, 6).value, "含水质量")
-        self.assertEqual(sheet.auto_filter.ref, "A1:K4")
+        self.assertEqual(sheet.max_column, 12)
+        self.assertEqual(sheet.cell(1, 3).value, "菜谱名称")
+        self.assertEqual(sheet.cell(1, 6).value, "主食材重量")
+        self.assertEqual(sheet.cell(1, 7).value, "含水质量")
+        self.assertEqual(sheet.auto_filter.ref, "A1:L4")
         for row in sheet.iter_rows(min_row=2):
             self.assertEqual(row[1].data_type, "s")
             self.assertTrue(row[1].value.startswith("=HYPERLINK"))
-            self.assertEqual([cell.value for cell in row[2:]], [
+            self.assertEqual(row[2].data_type, "s")
+            self.assertEqual(row[2].value, "=1+2")
+            self.assertEqual([cell.value for cell in row[3:]], [
                 2, 123.5, 75.25, 25.5, "C9277A", "陶瓷容器、铝箔纸", "烤盘", "1、2", 8,
             ])
         with ZipFile(io.BytesIO(xlsx)) as contents:

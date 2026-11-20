@@ -27,6 +27,7 @@ from annotation_app.watcher import DirectorySyncService
 def sample_annotations(food_name: str = "包子") -> dict[str, object]:
     return {
         "food_name": food_name,
+        "recipe_name": f"蒸{food_name}",
         "food_count": 2,
         "quality": 123.5,
         "main_food_quality": 75.25,
@@ -53,6 +54,8 @@ class LinuxStatisticsTests(unittest.TestCase):
                 ("nested/a.json", "包子", 0),
             ):
                 annotations = {**sample_annotations(food_name), "food_count": count}
+                if name == "nested/a.json":
+                    del annotations["recipe_name"]
                 (data_dir / name).write_text(
                     json.dumps({"annotations": annotations}, ensure_ascii=False),
                     encoding="utf-8",
@@ -79,6 +82,12 @@ class LinuxStatisticsTests(unittest.TestCase):
                     "value": "包子", "label": "包子", "count": 2,
                     "percentage": 100.0, "is_missing": False,
                 }])
+                self.assertEqual(fields["recipe_name"]["label"], "菜谱名称")
+                self.assertEqual(
+                    {item["value"]: (item["count"], item["percentage"])
+                     for item in fields["recipe_name"]["values"]},
+                    {"蒸包子": (1, 50.0), "无": (1, 50.0)},
+                )
                 self.assertEqual(
                     {item["value"]: (item["count"], item["percentage"])
                      for item in fields["food_count"]["values"] if item["count"]},
@@ -142,7 +151,13 @@ class LinuxStatisticsTests(unittest.TestCase):
                     },
                 )
                 self.assertEqual(payload["directory_generation"], 0)
-                self.assertEqual(len(payload["fields"]), 10)
+                self.assertEqual(len(payload["fields"]), 11)
+                recipe_name = next(
+                    field for field in payload["fields"] if field["name"] == "recipe_name"
+                )
+                self.assertEqual(recipe_name["label"], "菜谱名称")
+                self.assertEqual(recipe_name["values"][0]["value"], "蒸包子")
+                self.assertEqual(recipe_name["values"][0]["count"], 1)
                 main_food_quality = next(
                     field for field in payload["fields"] if field["name"] == "main_food_quality"
                 )

@@ -1262,7 +1262,14 @@ h2 {
   min-width: 0;
 }
 
-#annotationFields .weight-fields .field-label {
+.recipe-count-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  min-width: 0;
+}
+
+#annotationFields :is(.weight-fields, .recipe-count-fields) .field-label {
   display: grid;
   grid-template-columns: max-content max-content;
   justify-content: start;
@@ -1270,21 +1277,21 @@ h2 {
   gap: 3px 4px;
 }
 
-#annotationFields .weight-fields .field-name {
+#annotationFields :is(.weight-fields, .recipe-count-fields) .field-name {
   display: contents;
 }
 
-#annotationFields .weight-fields .field-name b {
+#annotationFields :is(.weight-fields, .recipe-count-fields) .field-name b {
   grid-column: 1 / -1;
 }
 
-#annotationFields .weight-fields .field-name code {
+#annotationFields :is(.weight-fields, .recipe-count-fields) .field-name code {
   display: inline;
   font-size: 10px;
   white-space: nowrap;
 }
 
-#annotationFields .weight-fields .json-type {
+#annotationFields :is(.weight-fields, .recipe-count-fields) .json-type {
   min-height: 16px;
   padding: 1px 3px;
   font-size: 9px;
@@ -2346,11 +2353,11 @@ h2 {
 }
 
 @media (max-width: 360px) {
-  #annotationFields .weight-fields .field-name code {
+  #annotationFields :is(.weight-fields, .recipe-count-fields) .field-name code {
     font-size: 9px;
   }
 
-  #annotationFields .weight-fields .json-type {
+  #annotationFields :is(.weight-fields, .recipe-count-fields) .json-type {
     font-size: 8px;
   }
 }

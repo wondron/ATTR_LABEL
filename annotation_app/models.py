@@ -14,6 +14,7 @@ class AnnotationValues(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     food_name: str = "无"
+    recipe_name: str = "无"
     food_count: int | None = Field(default=None, ge=0)
     quality: float | None = None
     main_food_quality: float | None = None
@@ -115,6 +116,7 @@ class SaveAnnotationRequest(BaseModel):
                 raise ValueError(f"{field_name} 必须是 {display_name}{suffix}。")
 
         require_exact_type("food_name", str, "字符串")
+        require_exact_type("recipe_name", str, "字符串")
         require_exact_type("food_count", int, "整数", nullable=True)
         require_exact_type("device_model", str, "字符串", nullable=True)
         require_exact_type("food_size", int, "整数", nullable=True)

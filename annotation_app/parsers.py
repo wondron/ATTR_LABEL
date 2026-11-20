@@ -260,8 +260,16 @@ def normalize_annotations(raw: Mapping[str, Any]) -> dict[str, Any]:
         raise ValueError("food_name 必须是字符串。")
     food_name = food_name.strip() or "无"
 
+    recipe_name = raw.get("recipe_name", "无")
+    if recipe_name is None:
+        recipe_name = "无"
+    if not isinstance(recipe_name, str):
+        raise ValueError("recipe_name 必须是字符串。")
+    recipe_name = recipe_name.strip() or "无"
+
     return {
         "food_name": food_name,
+        "recipe_name": recipe_name,
         "food_count": normalize_food_count(raw.get("food_count")),
         "quality": normalize_quality(raw.get("quality")),
         "main_food_quality": normalize_quality(raw.get("main_food_quality"), "main_food_quality"),

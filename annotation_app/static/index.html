@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>食物图像多属性标注台</title>
-  <link rel="stylesheet" href="/static/styles.css?v=weight-meta-row-1">
+  <link rel="stylesheet" href="/static/styles.css?v=recipe-name-1">
   <link rel="stylesheet" href="/static/directory-browser.css?v=linux-realtime-stats-2">
   <style>
     #annotationFields .field-grid--numbers > .field .field-label {
@@ -119,7 +119,7 @@
           <div class="empty-view" id="emptyView">
             <div class="empty-view-mark" aria-hidden="true"><span></span></div>
             <strong>从左侧选择一张图像</strong>
-            <p>查看图片并编辑右侧的 8 项属性</p>
+            <p>查看图片并编辑右侧的 11 项属性</p>
           </div>
           <div class="viewer-loading hidden" id="viewerLoading" aria-live="polite">
             <span class="spinner spinner--light" aria-hidden="true"></span>
@@ -155,10 +155,10 @@
         <div class="annotation-header">
           <div class="annotation-heading">
             <span class="eyebrow">标注内容</span>
-            <h2>八项属性</h2>
+            <h2>十一项属性</h2>
             <p class="annotation-contract">空白数值保存为 null · 多选默认“无”</p>
           </div>
-          <span class="schema-version" id="annotationVersionBadge">JSON v1.6</span>
+          <span class="schema-version" id="annotationVersionBadge">JSON v1.7</span>
         </div>
 
         <div class="status-banner" id="statusBanner" role="status" aria-live="polite">
@@ -196,15 +196,27 @@
             </div>
 
             <div class="field-grid field-grid--numbers">
-              <label class="field" for="foodCountInput">
-                <span class="field-label">
-                  <span class="field-name"><b>食物数量</b><code>food_count</code></span>
-                  <span class="json-type" data-json-type="food_count" title="默认 null">int | null</span>
-                </span>
-                <input id="foodCountInput" name="food_count" type="number" min="0" step="1" inputmode="numeric" placeholder="整数" autocomplete="off" aria-describedby="foodCountHelp foodCountError">
-                <small class="field-help field-help--sr-only" id="foodCountHelp">仅整数；默认 <code data-json-default="food_count">null</code></small>
-                <small class="field-error" id="foodCountError"></small>
-              </label>
+              <div class="recipe-count-fields">
+                <label class="field" for="recipeNameInput">
+                  <span class="field-label">
+                    <span class="field-name"><b>菜谱名称</b><code>recipe_name</code></span>
+                    <span class="json-type" data-json-type="recipe_name" title="默认 &quot;无&quot;">string</span>
+                  </span>
+                  <input id="recipeNameInput" name="recipe_name" type="text" value="无" placeholder="例如：番茄炒蛋" autocomplete="off" aria-describedby="recipeNameHelp recipeNameError">
+                  <small class="field-help field-help--sr-only" id="recipeNameHelp">默认 <code data-json-default="recipe_name">"无"</code></small>
+                  <small class="field-error" id="recipeNameError"></small>
+                </label>
+
+                <label class="field" for="foodCountInput">
+                  <span class="field-label">
+                    <span class="field-name"><b>食物数量</b><code>food_count</code></span>
+                    <span class="json-type" data-json-type="food_count" title="默认 null">int | null</span>
+                  </span>
+                  <input id="foodCountInput" name="food_count" type="number" min="0" step="1" inputmode="numeric" placeholder="整数" autocomplete="off" aria-describedby="foodCountHelp foodCountError">
+                  <small class="field-help field-help--sr-only" id="foodCountHelp">仅整数；默认 <code data-json-default="food_count">null</code></small>
+                  <small class="field-error" id="foodCountError"></small>
+                </label>
+              </div>
 
               <div class="weight-fields">
                 <label class="field" for="qualityInput">
@@ -436,6 +448,6 @@
 
   <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
 
-  <script src="/static/app.js?v=main-food-quality-1" defer></script>
+  <script src="/static/app.js?v=recipe-name-1" defer></script>
 </body>
 </html>

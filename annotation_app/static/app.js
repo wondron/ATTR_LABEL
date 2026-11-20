@@ -147,6 +147,7 @@
     form: byId("annotationForm"),
     fieldset: byId("annotationFields"),
     foodName: byId("foodNameInput"),
+    recipeName: byId("recipeNameInput"),
     foodCount: byId("foodCountInput"),
     quality: byId("qualityInput"),
     mainFoodQuality: byId("mainFoodQualityInput"),
@@ -190,6 +191,7 @@
   function createEmptyAnnotations(config) {
     const builtInDefaults = {
       food_name: "无",
+      recipe_name: "无",
       food_count: null,
       quality: null,
       main_food_quality: null,
@@ -361,7 +363,7 @@
 
   function renderSchemaContract() {
     const config = state.config || {};
-    const version = String(config.annotation_version || "1.6").trim() || "1.6";
+    const version = String(config.annotation_version || "1.7").trim() || "1.7";
     elements.annotationVersionBadge.textContent = `JSON v${version}`;
 
     const definitions = Array.isArray(config.fields) ? config.fields : [];
@@ -1770,7 +1772,7 @@
   function annotationFilterDefinitions() {
     const defaults = createEmptyAnnotations(state.config);
     const labels = {
-      food_name: "食物名称", food_count: "食物数量", quality: "总重量（g）",
+      food_name: "食物名称", recipe_name: "菜谱名称", food_count: "食物数量", quality: "总重量（g）",
       main_food_quality: "主食材重量（g）", water_quality: "含水质量（g）",
       device_model: "设备型号", container_type: "容器类型", accessory_type: "附件类型",
       rack_level: "层位", food_size: "食物尺寸"
@@ -1806,10 +1808,10 @@
         ["default", `默认值（${filterDefaultLabel(field.default)}）`],
         ["value", field.multiple ? "包含任一所选值" : "等于指定值"]
       ];
-      if (["food_name", "device_model"].includes(field.name)) {
+      if (["food_name", "recipe_name", "device_model"].includes(field.name)) {
         modes.push(["filled", "已填写（非空且非“无”）"]);
       }
-      if (field.name === "food_name") modes.push(["contains", "包含关键词"]);
+      if (["food_name", "recipe_name"].includes(field.name)) modes.push(["contains", "包含关键词"]);
       for (const [value, text] of modes) {
         const option = document.createElement("option");
         option.value = value;
@@ -2276,6 +2278,7 @@
     }
     return {
       food_name: foodName,
+      recipe_name: source.recipe_name == null ? "无" : String(source.recipe_name).trim() || "无",
       food_count: count == null || count === "" || count === "无" ? "" : String(count).trim(),
       quality: quality == null || quality === "无" ? "" : String(quality).trim(),
       main_food_quality: mainFoodQuality == null || mainFoodQuality === "无" ? "" : String(mainFoodQuality).trim(),
@@ -2296,6 +2299,7 @@
     state.draft = normaliseAnnotations(annotations);
     state.dirty = Boolean(dirty);
     elements.foodName.value = state.draft.food_name;
+    elements.recipeName.value = state.draft.recipe_name;
     elements.foodCount.value = state.draft.food_count;
     elements.quality.value = state.draft.quality;
     elements.mainFoodQuality.value = state.draft.main_food_quality;
@@ -2365,6 +2369,7 @@
 
   function syncDraftFromForm() {
     state.draft.food_name = elements.foodName.value.trim();
+    state.draft.recipe_name = elements.recipeName.value.trim();
     state.draft.food_count = elements.foodCount.value.trim();
     state.draft.quality = elements.quality.value.trim();
     state.draft.main_food_quality = elements.mainFoodQuality.value.trim();
@@ -2433,7 +2438,7 @@
   }
 
   function clearValidationErrors() {
-    const ids = ["foodNameError", "foodCountError", "qualityError", "mainFoodQualityError", "waterQualityError", "deviceModelError", "containerTypeError", "accessoryTypeError", "rackLevelError", "foodSizeError"];
+    const ids = ["foodNameError", "recipeNameError", "foodCountError", "qualityError", "mainFoodQualityError", "waterQualityError", "deviceModelError", "containerTypeError", "accessoryTypeError", "rackLevelError", "foodSizeError"];
     ids.forEach((id) => { byId(id).textContent = ""; });
     elements.form.querySelectorAll(".has-error").forEach((node) => node.classList.remove("has-error"));
     elements.form.querySelectorAll("[aria-invalid='true']").forEach((node) => {
@@ -2533,6 +2538,7 @@
     const nullableFloat = (value) => value === "" ? null : Number(value);
     return {
       food_name: String(state.draft.food_name),
+      recipe_name: state.draft.recipe_name || "无",
       food_count: nullableInteger(state.draft.food_count),
       quality: nullableFloat(state.draft.quality),
       main_food_quality: nullableFloat(state.draft.main_food_quality),
@@ -2847,7 +2853,7 @@
     elements.zoomOut.addEventListener("click", () => changeZoom(1 / 1.2));
     elements.zoomIn.addEventListener("click", () => changeZoom(1.2));
     elements.fitButton.addEventListener("click", fitImage);
-    for (const input of [elements.foodName, elements.foodCount, elements.quality, elements.mainFoodQuality, elements.waterQuality, elements.foodSize]) {
+    for (const input of [elements.foodName, elements.recipeName, elements.foodCount, elements.quality, elements.mainFoodQuality, elements.waterQuality, elements.foodSize]) {
       input.addEventListener("input", () => {
         syncDraftFromForm();
         markDirty();

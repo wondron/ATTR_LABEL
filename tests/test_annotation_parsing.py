@@ -14,6 +14,29 @@ from annotation_app.parsers import parse_label_tsv
 
 
 class AnnotationParsingTests(unittest.TestCase):
+    def test_recipe_name_normalizes_text_and_legacy_defaults(self) -> None:
+        self.assertEqual(AnnotationValues().recipe_name, "无")
+        for raw, expected in ((None, "无"), ("", "无"), (" \t ", "无"), ("  红烧排骨  ", "红烧排骨")):
+            with self.subTest(raw=raw):
+                annotations = AnnotationValues.model_validate({"recipe_name": raw})
+                self.assertEqual(annotations.recipe_name, expected)
+        for raw in (123, True, [], {}):
+            with self.subTest(raw=raw), self.assertRaisesRegex(ValueError, "recipe_name"):
+                AnnotationValues.model_validate({"recipe_name": raw})
+
+    def test_recipe_name_save_requires_json_string(self) -> None:
+        for raw, expected in (("红烧排骨", "红烧排骨"), ("  蛋挞  ", "蛋挞"), ("", "无")):
+            with self.subTest(raw=raw):
+                request = SaveAnnotationRequest.model_validate({
+                    "annotations": {"recipe_name": raw}, "revision": "__missing__",
+                })
+                self.assertEqual(request.annotations.recipe_name, expected)
+        for raw in (None, 123, 1.5, True, [], {}):
+            with self.subTest(raw=raw), self.assertRaisesRegex(ValueError, "recipe_name"):
+                SaveAnnotationRequest.model_validate({
+                    "annotations": {"recipe_name": raw}, "revision": "__missing__",
+                })
+
     def test_weight_fields_normalize_legacy_values_and_defaults(self) -> None:
         for field_name in ("main_food_quality", "water_quality"):
             self.assertIsNone(getattr(AnnotationValues(), field_name))
@@ -45,6 +68,7 @@ class AnnotationParsingTests(unittest.TestCase):
             "包子\t2\t无\t烤盘\t125.5\t1\t8\n"
         )
         self.assertEqual(annotations["quality"], 125.5)
+        self.assertEqual(annotations["recipe_name"], "无")
         self.assertIsNone(annotations["main_food_quality"])
         self.assertIsNone(annotations["water_quality"])
 

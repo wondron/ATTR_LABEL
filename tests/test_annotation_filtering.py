@@ -65,6 +65,7 @@ class AnnotationFilteringTests(unittest.TestCase):
             item["annotations"],
             {
                 "food_name": "包子",
+                "recipe_name": "无",
                 "food_count": 0,
                 "quality": 123.5,
                 "main_food_quality": None,
@@ -138,6 +139,7 @@ class AnnotationFilteringTests(unittest.TestCase):
                 AnnotationValues().model_dump(mode="json"),
             )
             self.assertEqual(items["legacy.jpg"]["annotations"]["food_count"], 2)
+            self.assertEqual(items["legacy.jpg"]["annotations"]["recipe_name"], "无")
             self.assertIsNone(items["invalid.jpg"]["annotations"])
             self.assertEqual(
                 payload["summary"],
@@ -150,13 +152,14 @@ class AnnotationFilteringTests(unittest.TestCase):
                 json={
                     "revision": MISSING_REVISION,
                     "annotations": {
-                        "food_name": "面包", "food_count": 0,
+                        "food_name": "面包", "recipe_name": "  手工面包  ", "food_count": 0,
                         "main_food_quality": 12.25, "water_quality": 25.5,
                     },
                 },
             )
             self.assertEqual(saved.status_code, 200, saved.text)
             stored = json.loads((self.root / "unlabeled.json").read_text(encoding="utf-8"))
+            self.assertEqual(stored["annotations"]["recipe_name"], "手工面包")
             self.assertEqual(stored["annotations"]["water_quality"], 25.5)
             self.assertEqual(stored["annotations"]["main_food_quality"], 12.25)
             fields = list(stored["annotations"])
@@ -167,6 +170,7 @@ class AnnotationFilteringTests(unittest.TestCase):
                 params={"image_id": "unlabeled.jpg", "directory_generation": 0},
             )
             self.assertEqual(loaded.status_code, 200, loaded.text)
+            self.assertEqual(loaded.json()["annotation"]["annotations"]["recipe_name"], "手工面包")
             self.assertEqual(loaded.json()["annotation"]["annotations"]["water_quality"], 25.5)
             self.assertEqual(loaded.json()["annotation"]["annotations"]["main_food_quality"], 12.25)
             response = client.get(

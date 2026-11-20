@@ -899,9 +899,59 @@ for (const [field, inputId, errorId, label] of [
   });
 }
 
+test("recipe names load legacy defaults, save trimmed edits and cleared defaults, and stay with their image", async () => {
+  const app = await createSelectedApp([
+    annotatedImage("legacy.jpg", { food_name: "鸡蛋", food_count: 2 }),
+    annotatedImage("saved.jpg", { food_name: "番茄、鸡蛋", recipe_name: "番茄炒蛋" }),
+    image("new.jpg")
+  ]);
+  const input = app.get("recipeNameInput");
+  assert.equal(input.value, "无");
+  for (const [value, expected] of [["  蒸鸡蛋  ", "蒸鸡蛋"], ["   ", "无"]]) {
+    input.value = value;
+    input.dispatchEvent({ type: "input" });
+    const leave = { type: "beforeunload", bubbles: false };
+    app.window.dispatchEvent(leave);
+    assert.equal(leave.defaultPrevented, true, "recipe edits must be protected from accidental navigation");
+    app.get("saveButton").click();
+    await flush();
+    const saved = JSON.parse(app.requests.findLast((request) => request.method === "PUT").options.body).annotations;
+    assert.equal(saved.recipe_name, expected);
+    assert.equal(saved.food_name, "鸡蛋");
+    assert.equal(saved.food_count, 2);
+    assert.equal(input.value, expected);
+  }
+  await app.select("saved.jpg");
+  assert.equal(input.value, "番茄炒蛋");
+  await app.select("new.jpg");
+  assert.equal(input.value, "无");
+});
+
+test("recipe filters support defaults, exact names, keywords, and filled names", async () => {
+  const app = await createApp([
+    image("new.jpg"),
+    annotatedImage("legacy.jpg", { food_name: "鸡蛋" }),
+    annotatedImage("none.jpg", { recipe_name: "无" }),
+    annotatedImage("egg.jpg", { recipe_name: "番茄炒蛋" }),
+    annotatedImage("soup.jpg", { recipe_name: "番茄汤" }),
+    { ...annotatedImage("invalid.jpg", { recipe_name: "番茄汤" }), annotation_valid: false }
+  ]);
+  for (const [mode, value, expected] of [
+    ["default", undefined, ["new.jpg", "legacy.jpg", "none.jpg"]],
+    ["value", "番茄炒蛋", ["egg.jpg"]],
+    ["contains", "番茄", ["egg.jpg", "soup.jpg"]],
+    ["filled", undefined, ["egg.jpg", "soup.jpg"]]
+  ]) {
+    app.get("openFilterButton").click();
+    setAnnotationFilter(app, "recipe_name", mode, value);
+    await applyAnnotationFilter(app);
+    assert.deepEqual(app.visible(), expected);
+  }
+});
+
 test("attribute defaults include unannotated and missing fields, distinguish zero, and exclude invalid JSON", async () => {
   const defaults = {
-    food_name: "无", food_count: null, quality: null, main_food_quality: null, water_quality: null, device_model: null,
+    food_name: "无", recipe_name: "无", food_count: null, quality: null, main_food_quality: null, water_quality: null, device_model: null,
     container_type: ["无"], accessory_type: ["无"], rack_level: ["无"], food_size: null
   };
   const app = await createSelectedApp([
@@ -940,9 +990,9 @@ test("configured defaults apply equally to missing fields and unannotated images
   assert.deepEqual(app.visible(), ["new.jpg", "missing-count.jpg", "two.jpg"]);
 });
 
-test("all ten attribute filters combine with AND, checkbox choices use OR, and filename/status filters remain active", async () => {
+test("all eleven attribute filters combine with AND, checkbox choices use OR, and filename/status filters remain active", async () => {
   const matching = {
-    food_name: "蒸鸡蛋", food_count: 2, quality: 125.5, main_food_quality: 40.25, water_quality: 80.25, device_model: "C9277A", food_size: 4,
+    food_name: "蒸鸡蛋", recipe_name: "鸡蛋羹", food_count: 2, quality: 125.5, main_food_quality: 40.25, water_quality: 80.25, device_model: "C9277A", food_size: 4,
     container_type: ["金属容器"], accessory_type: ["烤盘"], rack_level: ["1", "2"]
   };
   const app = await createSelectedApp([
@@ -950,6 +1000,7 @@ test("all ten attribute filters combine with AND, checkbox choices use OR, and f
     annotatedImage("alpha-2.jpg", { ...matching, container_type: ["陶瓷容器"] }),
     annotatedImage("beta-1.jpg", matching),
     annotatedImage("alpha-wrong.jpg", { ...matching, device_model: "DB677" }),
+    annotatedImage("alpha-wrong-recipe.jpg", { ...matching, recipe_name: "蒸蛋糕" }),
     annotatedImage("alpha-wrong-main-food.jpg", { ...matching, main_food_quality: 40 }),
     annotatedImage("alpha-wrong-water.jpg", { ...matching, water_quality: 80 }),
     image("alpha-new.jpg")
@@ -960,6 +1011,7 @@ test("all ten attribute filters combine with AND, checkbox choices use OR, and f
   app.get("statusFilter").dispatchEvent({ type: "change" });
   app.get("openFilterButton").click();
   setAnnotationFilter(app, "food_name", "contains", "鸡蛋");
+  setAnnotationFilter(app, "recipe_name", "value", "鸡蛋羹");
   setAnnotationFilter(app, "food_count", "value", "2");
   setAnnotationFilter(app, "quality", "value", "125.50");
   setAnnotationFilter(app, "main_food_quality", "value", "40.250");
