@@ -4,14 +4,21 @@
 periodic snapshot reconciliation task always remains active so the application
 also works on network filesystems, with an unavailable watchdog installation,
 or after an operating-system watcher drops an event.
+
+Reconciliation is incremental: each pass stats every directory once and only
+re-reads the entries of directories that changed recently (normally the
+folder a camera is writing into).  A complete pass still runs periodically to
+catch in-place rewrites that do not touch the directory's own timestamps.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
 import stat
+import time
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -30,6 +37,37 @@ except (ImportError, OSError):  # pragma: no cover - depends on host packages.
 
 LOGGER = logging.getLogger(__name__)
 
+# Seconds between reconciliation passes; LABEL_WATCH_INTERVAL overrides it.
+DEFAULT_WATCH_INTERVAL_SECONDS = 2.0
+# Every directory's entries are re-read at least this often.
+FULL_RECONCILE_INTERVAL_SECONDS = 60.0
+# A directory whose contents changed keeps being re-read for this long, which
+# covers coarse filesystem timestamps and cameras finishing a file in place.
+HOT_DIRECTORY_SECONDS = 30.0
+
+
+def configured_watch_interval(
+    default: float = DEFAULT_WATCH_INTERVAL_SECONDS,
+) -> float:
+    """Return the reconciliation interval from ``LABEL_WATCH_INTERVAL``."""
+    raw = os.environ.get("LABEL_WATCH_INTERVAL", "").strip()
+    if not raw:
+        return default
+    try:
+        value = float(raw)
+    except ValueError:
+        value = math.nan
+    if not math.isfinite(value) or value <= 0:
+        LOGGER.warning("Ignoring invalid LABEL_WATCH_INTERVAL=%r", raw)
+        return default
+    return value
+
+
+def _name_suffix(name: str) -> str:
+    """``PurePath(name).suffix.lower()`` without building a path object."""
+    index = name.rfind(".")
+    return name[index:].lower() if 0 < index < len(name) - 1 else ""
+
 
 @dataclass(frozen=True, slots=True)
 class FileStamp:
@@ -46,6 +84,16 @@ class ImageRecord:
     image_id: str
     path: Path
     stamp: FileStamp
+
+
+@dataclass(frozen=True, slots=True)
+class _DirectoryListing:
+    """One directory's entries, reused while the directory stays unchanged."""
+
+    stamp: tuple[int, int, int]
+    files: tuple[tuple[str, ImageRecord], ...]
+    subdirectories: tuple[tuple[Path, str], ...]
+    hot_until: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,8 +185,10 @@ class DirectorySyncService:
         stability_interval: float = 0.12,
         stable_samples: int = 2,
         stability_timeout: float = 10.0,
-        observer_reconcile_interval: float = 1.0,
-        fallback_poll_interval: float = 0.5,
+        observer_reconcile_interval: float | None = None,
+        fallback_poll_interval: float | None = None,
+        full_reconcile_interval: float = FULL_RECONCILE_INTERVAL_SECONDS,
+        hot_directory_seconds: float = HOT_DIRECTORY_SECONDS,
         raw_queue_size: int = 4096,
         subscriber_queue_size: int = 256,
     ) -> None:
@@ -149,8 +199,18 @@ class DirectorySyncService:
             self._stability_interval * self._stable_samples,
             stability_timeout,
         )
+        interval = configured_watch_interval()
+        if observer_reconcile_interval is None:
+            observer_reconcile_interval = interval
+        if fallback_poll_interval is None:
+            fallback_poll_interval = interval
         self._observer_reconcile_interval = max(1.0, observer_reconcile_interval)
         self._fallback_poll_interval = max(0.25, fallback_poll_interval)
+        self._full_reconcile_interval = max(
+            self._observer_reconcile_interval, full_reconcile_interval
+        )
+        self._hot_directory_seconds = max(0.0, hot_directory_seconds)
+        self._listings: dict[Path, _DirectoryListing] = {}
         self._raw_queue_size = max(32, raw_queue_size)
         self._subscriber_queue_size = max(8, subscriber_queue_size)
 
@@ -187,6 +247,12 @@ class DirectorySyncService:
     @property
     def initial_scan_complete(self) -> bool:
         return self._initial_scan_complete
+
+    async def wait_for_initial_scan(self) -> None:
+        """Wait for a background initial scan started by ``start``."""
+        task = self._prime_task
+        if task is not None and not task.done():
+            await asyncio.shield(task)
 
     def ready_snapshot(
         self, generation: int | None = None,
@@ -274,6 +340,7 @@ class DirectorySyncService:
             self._root = Path(data_dir).resolve()
             self._generation = generation
             self._known = {}
+            self._listings = {}
             self._validation_cache.clear()
             self._initial_scan_complete = False
             self._consumer_task = asyncio.create_task(
@@ -327,6 +394,7 @@ class DirectorySyncService:
             self._raw_queue = None
             self._loop = None
             self._known.clear()
+            self._listings = {}
             self._validation_cache.clear()
 
     async def switch_directory(
@@ -351,6 +419,7 @@ class DirectorySyncService:
             # while stopping its observer yields control to the event loop.
             self._root = None
             self._known.clear()
+            self._listings = {}
             self._validation_cache.clear()
             self._initial_scan_complete = False
             scan_tasks = [
@@ -374,6 +443,7 @@ class DirectorySyncService:
 
             self._root = Path(data_dir).resolve()
             self._known = {}
+            self._listings = {}
             self._validation_cache.clear()
             if self._running:
                 await self._start_observer()
@@ -742,6 +812,8 @@ class DirectorySyncService:
                 await asyncio.shield(initial_scan)
                 if not self._running:
                     return
+            loop = asyncio.get_running_loop()
+            next_full = loop.time() + self._full_reconcile_interval
             while self._running:
                 interval = (
                     self._observer_reconcile_interval
@@ -749,7 +821,10 @@ class DirectorySyncService:
                     else self._fallback_poll_interval
                 )
                 await asyncio.sleep(interval)
-                await self._reconcile_once()
+                full = loop.time() >= next_full
+                if full:
+                    next_full = loop.time() + self._full_reconcile_interval
+                await self._reconcile_once(full=full)
         except asyncio.CancelledError:
             raise
         except Exception:
@@ -757,22 +832,37 @@ class DirectorySyncService:
             if self._running:
                 self._publish("resync", details={"reason": "reconcile_error"})
 
-    async def _reconcile_once(self) -> None:
+    async def _reconcile_once(self, *, full: bool = True) -> None:
         generation = self._generation
         root = self._root
         if root is None:
             return
-        current = await asyncio.to_thread(self._scan_directory, root)
+        result = await asyncio.to_thread(
+            self._scan_directory_incremental,
+            root,
+            self._listings,
+            now=asyncio.get_running_loop().time(),
+            full=full,
+            hot_seconds=self._hot_directory_seconds,
+        )
         if (
-            current is None
+            result is None
             or generation != self._generation
             or root != self._root
             or not self._running
         ):
             return
+        current, reused_directories, self._listings = result
+
+        def rescanned(record: ImageRecord) -> bool:
+            # Entries of unchanged directories come from the previous pass and
+            # must not override newer metadata delivered by watchdog.
+            return record.path.parent not in reused_directories
 
         known = dict(self._known)
-        removed = set(known) - set(current)
+        removed = {
+            key for key in set(known) - set(current) if rescanned(known[key])
+        }
         added = set(current) - set(known)
 
         # When inode information is useful, retain move semantics in polling
@@ -816,7 +906,7 @@ class DirectorySyncService:
                 RawWatchEvent("created", generation, current[key].path)
             )
         for key in set(known) & set(current):
-            if known[key].stamp != current[key].stamp:
+            if known[key].stamp != current[key].stamp and rescanned(current[key]):
                 self._put_raw_event(
                     RawWatchEvent("modified", generation, current[key].path)
                 )
@@ -949,6 +1039,51 @@ class DirectorySyncService:
         return ImageRecord(image_id, resolved, cls._stamp(stat_result))
 
     @classmethod
+    def _scan_one_directory(
+        cls,
+        directory: Path,
+        prefix: str,
+    ) -> tuple[tuple[tuple[str, ImageRecord], ...], tuple[tuple[Path, str], ...]]:
+        """Read one directory: its images as ``(key, record)`` and subdirectories."""
+        files: list[tuple[str, ImageRecord]] = []
+        subdirectories: list[tuple[Path, str]] = []
+        with os.scandir(directory) as entries:
+            for entry in entries:
+                try:
+                    if entry.is_symlink():
+                        continue
+                    is_directory = entry.is_dir(follow_symlinks=False)
+                    if not is_directory and _name_suffix(entry.name) not in IMAGE_SUFFIXES:
+                        continue
+                    metadata = entry.stat(follow_symlinks=False)
+                    if getattr(metadata, "st_file_attributes", 0) & 0x400:
+                        # Windows junctions and other reparse points.
+                        continue
+                    relative = f"{prefix}{entry.name}"
+                    path = directory / entry.name
+                    if is_directory:
+                        subdirectories.append((path, f"{relative}/"))
+                    elif stat.S_ISREG(metadata.st_mode):
+                        # Windows DirEntry.stat() omits the file ID and
+                        # can cache stale metadata. One path stat keeps
+                        # stamps comparable with per-image checks.
+                        if os.name == "nt":
+                            metadata = path.stat(follow_symlinks=False)
+                            if (
+                                not stat.S_ISREG(metadata.st_mode)
+                                or getattr(metadata, "st_file_attributes", 0) & 0x400
+                            ):
+                                continue
+                        record = ImageRecord(relative, path, cls._stamp(metadata))
+                        files.append((cls._id_key(relative), record))
+                except FileNotFoundError:
+                    # Files may disappear between scandir and stat.
+                    continue
+        files.sort(key=lambda item: item[0])
+        subdirectories.sort(key=lambda item: item[1])
+        return tuple(files), tuple(subdirectories)
+
+    @classmethod
     def _scan_directory(cls, root: Path) -> dict[str, ImageRecord] | None:
         records: dict[str, ImageRecord] = {}
         walk_failed = False
@@ -960,43 +1095,84 @@ class DirectorySyncService:
                 # do not follow directories replaced with links during a scan.
                 if directory.resolve(strict=True) != directory:
                     continue
-                with os.scandir(directory) as entries:
-                    for entry in entries:
-                        try:
-                            if entry.is_symlink():
-                                continue
-                            is_directory = entry.is_dir(follow_symlinks=False)
-                            if not is_directory and Path(entry.name).suffix.lower() not in IMAGE_SUFFIXES:
-                                continue
-                            metadata = entry.stat(follow_symlinks=False)
-                            if getattr(metadata, "st_file_attributes", 0) & 0x400:
-                                # Windows junctions and other reparse points.
-                                continue
-                            relative = f"{prefix}{entry.name}"
-                            path = directory / entry.name
-                            if is_directory:
-                                pending.append((path, f"{relative}/"))
-                            elif stat.S_ISREG(metadata.st_mode):
-                                # Windows DirEntry.stat() omits the file ID and
-                                # can cache stale metadata. One path stat keeps
-                                # stamps comparable with per-image checks.
-                                if os.name == "nt":
-                                    metadata = path.stat(follow_symlinks=False)
-                                    if (
-                                        not stat.S_ISREG(metadata.st_mode)
-                                        or getattr(metadata, "st_file_attributes", 0) & 0x400
-                                    ):
-                                        continue
-                                record = ImageRecord(relative, path, cls._stamp(metadata))
-                                records[cls._id_key(relative)] = record
-                        except FileNotFoundError:
-                            # Files may disappear between scandir and stat.
-                            continue
+                files, subdirectories = cls._scan_one_directory(directory, prefix)
             except OSError as exc:
                 walk_failed = True
                 LOGGER.warning("Unable to scan part of image directory %s: %s", root, exc)
+                continue
+            records.update(files)
+            pending.extend(subdirectories)
         # A partial network/permission scan must not generate a delete storm.
         return None if walk_failed else records
+
+    @classmethod
+    def _scan_directory_incremental(
+        cls,
+        root: Path,
+        previous: dict[Path, _DirectoryListing],
+        *,
+        now: float,
+        full: bool,
+        hot_seconds: float,
+    ) -> tuple[dict[str, ImageRecord], set[Path], dict[Path, _DirectoryListing]] | None:
+        """Scan like ``_scan_directory`` but reuse unchanged directories.
+
+        A directory is re-read when its own timestamps changed, when it changed
+        within ``hot_seconds``, or on a ``full`` pass. Returns the records, the
+        directories whose cached entries were reused, and the new listings.
+        """
+        records: dict[str, ImageRecord] = {}
+        reused: set[Path] = set()
+        listings: dict[Path, _DirectoryListing] = {}
+        walk_failed = False
+        # A folder seen for the first time starts hot only if it was modified
+        # recently (today's capture folder); archived folders start cold.
+        recent_ns = time.time_ns() - int(hot_seconds * 1_000_000_000)
+        pending = [(root, "")]
+        while pending:
+            directory, prefix = pending.pop()
+            try:
+                if directory.resolve(strict=True) != directory:
+                    continue
+                metadata = directory.stat()
+                stamp = (
+                    metadata.st_mtime_ns,
+                    metadata.st_ctime_ns,
+                    getattr(metadata, "st_ino", 0) or 0,
+                )
+                cached = previous.get(directory)
+                if (
+                    not full
+                    and cached is not None
+                    and cached.stamp == stamp
+                    and now >= cached.hot_until
+                ):
+                    listing = cached
+                    reused.add(directory)
+                else:
+                    files, subdirectories = cls._scan_one_directory(directory, prefix)
+                    if cached is None:
+                        changed = metadata.st_mtime_ns >= recent_ns
+                    else:
+                        changed = (
+                            cached.stamp != stamp
+                            or cached.files != files
+                            or cached.subdirectories != subdirectories
+                        )
+                    if changed:
+                        hot_until = now + hot_seconds
+                    else:
+                        hot_until = now if cached is None else cached.hot_until
+                    listing = _DirectoryListing(stamp, files, subdirectories, hot_until)
+            except OSError as exc:
+                walk_failed = True
+                LOGGER.warning("Unable to scan part of image directory %s: %s", root, exc)
+                continue
+            listings[directory] = listing
+            records.update(listing.files)
+            pending.extend(listing.subdirectories)
+        # A partial network/permission scan must not generate a delete storm.
+        return None if walk_failed else (records, reused, listings)
 
     def _lexical_image_id(self, path: Path) -> str | None:
         root = self._root

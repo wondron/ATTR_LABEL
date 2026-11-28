@@ -107,7 +107,7 @@ select:focus-visible {
 
 .app-shell {
   display: grid;
-  grid-template-rows: 72px minmax(0, 1fr);
+  grid-template-rows: 56px minmax(0, 1fr);
   height: 100%;
 }
 
@@ -115,10 +115,10 @@ select:focus-visible {
   position: relative;
   z-index: 10;
   display: grid;
-  grid-template-columns: minmax(230px, 1fr) auto minmax(280px, 1fr);
+  grid-template-columns: minmax(200px, 1fr) auto minmax(max-content, 1fr);
   align-items: center;
-  gap: 24px;
-  padding: 0 20px;
+  gap: 20px;
+  padding: 0 16px;
   border-bottom: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.97);
   box-shadow: var(--shadow-sm);
@@ -133,8 +133,6 @@ select:focus-visible {
 .viewer-header,
 .viewer-header-meta,
 .current-file,
-.annotation-header,
-.field-label,
 .viewer-footer,
 .save-buttons {
   display: flex;
@@ -242,7 +240,11 @@ select:focus-visible {
 
 .topbar-actions {
   justify-content: flex-end;
-  gap: 12px;
+  gap: 8px;
+}
+
+.topbar-actions .service-status {
+  margin-left: 6px;
 }
 
 .folder-picker-button {
@@ -312,7 +314,10 @@ select:focus-visible {
 
 .workspace {
   display: grid;
-  grid-template-columns: 276px minmax(420px, 1fr) 420px;
+  grid-template-columns:
+    clamp(236px, 15vw, 292px)
+    minmax(0, 1fr)
+    clamp(392px, 27vw, 520px);
   min-height: 0;
   overflow: hidden;
 }
@@ -326,14 +331,15 @@ select:focus-visible {
 
 .image-sidebar {
   display: grid;
-  grid-template-rows: auto auto auto auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
   border-right: 1px solid var(--line);
   background: var(--surface);
 }
 
 .sidebar-heading {
   justify-content: space-between;
-  padding: 20px 17px 12px;
+  gap: 8px;
+  padding: 14px 14px 10px;
 }
 
 .eyebrow {
@@ -349,7 +355,7 @@ select:focus-visible {
 h1,
 h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: 15px;
   line-height: 1.3;
 }
 
@@ -364,9 +370,21 @@ h2 {
 
 .list-tools {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 104px;
   gap: 8px;
   padding: 0 12px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.list-filter-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.list-filter-row .button {
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 12px;
 }
 
 .search-box {
@@ -411,16 +429,16 @@ h2 {
 }
 
 .search-box input {
-  height: 36px;
+  height: 34px;
   padding: 0 9px 0 32px;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .filter-label select {
-  height: 36px;
+  height: 32px;
   padding: 0 25px 0 9px;
   color: var(--ink-soft);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .search-box input:hover,
@@ -442,7 +460,7 @@ h2 {
 .image-list {
   min-height: 0;
   overflow: auto;
-  padding: 0 8px 14px;
+  padding: 6px 6px 14px;
   scrollbar-width: thin;
   scrollbar-color: #c4ccd7 transparent;
 }
@@ -469,14 +487,15 @@ h2 {
 
 .image-item {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
   align-items: center;
   width: 100%;
-  gap: 10px;
-  margin: 2px 0;
-  padding: 8px;
+  min-height: 34px;
+  gap: 9px;
+  margin: 1px 0;
+  padding: 0 10px;
   border: 1px solid transparent;
-  border-radius: 9px;
+  border-radius: 7px;
   color: inherit;
   background: transparent;
   text-align: left;
@@ -492,92 +511,49 @@ h2 {
   background: var(--primary-soft);
 }
 
-.image-thumb {
-  position: relative;
-  display: grid;
-  width: 44px;
-  height: 44px;
-  place-items: center;
-  overflow: hidden;
-  border-radius: 7px;
-  color: #9da7b6;
-  background: #e8ebf0;
-  font-size: 9px;
-  font-weight: 700;
-}
-
-.image-thumb img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.image-item-copy {
-  min-width: 0;
-}
-
 .image-item-name {
   display: block;
+  min-width: 0;
   overflow: hidden;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 13px;
   line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.image-item-state {
-  display: inline-flex;
-  width: max-content;
-  align-items: center;
-  margin-top: 3px;
-  padding: 2px 7px;
-  border-radius: 999px;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1.4;
-}
-
-.image-item-state--labeled {
-  color: #0d7258;
-  background: var(--success-soft);
-}
-
-.image-item-state--unlabeled {
-  color: #92520a;
-  background: var(--warning-soft);
-}
-
-.image-item-state--invalid {
-  color: #a53240;
-  background: var(--danger-soft);
-}
-
-.image-item-state--draft {
+.image-item[aria-selected="true"] .image-item-name {
   color: var(--primary-dark);
-  background: var(--primary-soft);
+  font-weight: 650;
 }
+
+.image-item-state {
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.image-item-state--labeled { color: #0d7258; }
+.image-item-state--unlabeled { color: #92520a; }
+.image-item-state--invalid { color: #a53240; }
+.image-item-state--draft { color: var(--primary-dark); }
 
 .state-dot {
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: #c1c7d0;
 }
 
 .state-dot--labeled {
   background: var(--success);
-  box-shadow: 0 0 0 3px var(--success-soft);
 }
 
 .state-dot--unlabeled {
   background: var(--warning);
-  box-shadow: 0 0 0 3px var(--warning-soft);
 }
 
 .state-dot--invalid {
   background: var(--danger);
-  box-shadow: 0 0 0 3px var(--danger-soft);
 }
 
 .state-dot--draft {
@@ -587,7 +563,7 @@ h2 {
 
 .viewer-panel {
   display: grid;
-  grid-template-rows: 62px minmax(0, 1fr) 58px;
+  grid-template-rows: 46px minmax(0, 1fr) 54px;
   overflow: hidden;
   background: var(--viewer);
 }
@@ -595,7 +571,7 @@ h2 {
 .viewer-header {
   justify-content: space-between;
   gap: 20px;
-  padding: 0 18px;
+  padding: 0 16px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   color: #f7f9fb;
   background: var(--viewer-soft);
@@ -607,25 +583,22 @@ h2 {
   flex-direction: column;
 }
 
-.current-file .eyebrow {
-  color: #8290a1;
-}
-
 .current-file strong {
   display: block;
   width: 100%;
-  max-width: 520px;
+  max-width: 640px;
   overflow: hidden;
-  font-size: 13px;
+  font-size: 14px;
+  font-weight: 650;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .viewer-header-meta {
   flex: 0 0 auto;
-  gap: 10px;
+  gap: 12px;
   color: #9aa6b5;
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -857,54 +830,18 @@ h2 {
 .annotation-panel {
   position: relative;
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   overflow: hidden;
   border-left: 1px solid var(--line);
   background: var(--surface);
 }
 
-.annotation-header {
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 14px 8px;
-}
-
-.annotation-header h2 {
-  font-size: 17px;
-}
-
-.annotation-heading {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: baseline;
-  gap: 0 8px;
-}
-
-.annotation-heading .eyebrow {
-  margin-bottom: 0;
-}
-
-.annotation-contract {
-  grid-column: 1 / -1;
-  margin: 2px 0 0;
+.schema-version {
+  flex: 0 0 auto;
   color: var(--ink-faint);
   font-size: 11px;
-  line-height: 1.3;
-}
-
-.schema-version {
-  display: inline-flex;
-  min-height: 22px;
-  align-items: center;
-  padding: 3px 8px;
-  border: 1px solid #cbd8f7;
-  border-radius: 999px;
-  color: var(--primary-dark);
-  background: var(--primary-soft);
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 10px;
-  font-weight: 700;
   white-space: nowrap;
+  cursor: help;
 }
 
 .button {
@@ -947,13 +884,8 @@ h2 {
 .button--secondary:hover:not(:disabled) { background: var(--primary-soft); }
 
 .download-button {
-  margin: 0 14px 12px;
-}
-
-.annotation-filter-tools {
-  display: grid;
-  gap: 6px;
-  margin: 0 14px 10px;
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .annotation-filter-summary {
@@ -962,7 +894,7 @@ h2 {
   justify-content: space-between;
   gap: 6px;
   color: var(--ink-soft);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .annotation-filter-dialog {
@@ -1128,13 +1060,15 @@ h2 {
 .status-banner {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr);
-  gap: 7px;
-  margin: 0 14px 6px;
-  padding: 6px 8px;
+  align-items: start;
+  gap: 8px;
+  margin: 12px 16px 0;
+  padding: 7px 10px;
   border: 1px solid #cad7f7;
   border-radius: 9px;
   color: #244785;
   background: #eef3ff;
+  line-height: 1.45;
 }
 
 .status-banner-icon {
@@ -1158,14 +1092,14 @@ h2 {
 }
 
 .status-banner strong {
-  display: block;
-  font-size: 11px;
+  margin-right: 8px;
+  font-size: 12px;
 }
 
 .status-banner p {
-  margin: 1px 0 0;
-  font-size: 10px;
-  line-height: 1.3;
+  display: inline;
+  margin: 0;
+  font-size: 12px;
 }
 
 .status-banner--warning {
@@ -1217,154 +1151,78 @@ h2 {
 #annotationForm {
   min-height: 0;
   overflow: auto;
-  margin: 10;
   scrollbar-width: thin;
   scrollbar-color: #c4ccd7 transparent;
 }
 
 #annotationFields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
   min-width: 0;
   margin: 0;
-  padding: 0 14px 8px;
+  padding: 14px 16px 16px;
   border: 0;
-}
-
-#annotationFields > .field-grid,
-#annotationFields > .field--choice {
-  grid-column: 1 / -1;
 }
 
 #annotationFields:disabled {
   opacity: 0.62;
 }
 
-.field-grid {
+/* Three rows of short inputs, then the option groups. */
+.field-row {
   display: grid;
   align-items: start;
-  gap: 8px;
+  gap: 10px;
 }
 
-.field-grid--identity {
+.field-row--pair {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.field-grid--numbers {
-  grid-template-columns: minmax(0, 1fr);
+.field-row--recipe {
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
 }
 
-.weight-fields {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  gap: 8px;
-  min-width: 0;
-}
-
-.recipe-count-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  min-width: 0;
-}
-
-#annotationFields :is(.weight-fields, .recipe-count-fields) .field-label {
-  display: grid;
-  grid-template-columns: max-content max-content;
-  justify-content: start;
-  align-items: center;
-  gap: 3px 4px;
-}
-
-#annotationFields :is(.weight-fields, .recipe-count-fields) .field-name {
-  display: contents;
-}
-
-#annotationFields :is(.weight-fields, .recipe-count-fields) .field-name b {
-  grid-column: 1 / -1;
-}
-
-#annotationFields :is(.weight-fields, .recipe-count-fields) .field-name code {
-  display: inline;
-  font-size: 10px;
-  white-space: nowrap;
-}
-
-#annotationFields :is(.weight-fields, .recipe-count-fields) .json-type {
-  min-height: 16px;
-  padding: 1px 3px;
-  font-size: 9px;
+.field-row--weights {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .field {
   display: block;
-  margin-bottom: 9px;
+  min-width: 0;
+  margin: 0;
 }
 
 .field-label {
-  min-width: 0;
-  justify-content: space-between;
-  gap: 5px;
-  margin-bottom: 4px;
-}
-
-.field-name {
-  display: flex;
-  min-width: 0;
-  align-items: baseline;
-  gap: 5px;
-}
-
-.field-label b {
-  font-size: 14px;
-}
-
-.field-label code {
-  color: var(--ink-faint);
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 11px;
-}
-
-.json-type {
-  display: inline-flex;
-  min-height: 18px;
-  flex: 0 0 auto;
-  align-items: center;
-  padding: 2px 5px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  color: #526078;
-  background: var(--surface-muted);
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 10px;
+  display: block;
+  margin-bottom: 5px;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 13px;
   font-weight: 650;
-  line-height: 1;
+  line-height: 1.35;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.field-grid .field-label {
-  align-items: flex-start;
-}
-
-.field-grid .field-name {
-  align-items: flex-start;
-  flex-direction: column;
-  gap: 0;
+.field-label[title] {
+  cursor: help;
 }
 
 .field-label em {
-  margin-left: auto;
+  margin-left: 8px;
   color: var(--ink-faint);
-  font-size: 9px;
+  font-size: 11px;
   font-style: normal;
+  font-weight: 500;
 }
 
 .field input,
 .field select {
-  height: 36px;
-  padding: 0 9px;
-  font-size: 13px;
+  height: 34px;
+  padding: 0 10px;
+  font-size: 14px;
 }
 
 .field input::placeholder,
@@ -1376,9 +1234,9 @@ h2 {
 .field-error {
   display: block;
   min-height: 14px;
-  margin-top: 5px;
+  margin-top: 4px;
   color: var(--ink-faint);
-  font-size: 9px;
+  font-size: 11px;
   line-height: 1.4;
 }
 
@@ -1425,11 +1283,12 @@ h2 {
 .choice-grid {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 6px;
 }
 
 .choice-chip {
   position: relative;
+  display: inline-flex;
 }
 
 .choice-chip input {
@@ -1441,34 +1300,37 @@ h2 {
 
 .choice-chip span {
   display: inline-flex;
-  min-height: 29px;
+  min-width: 40px;
+  height: 30px;
   align-items: center;
   justify-content: center;
-  padding: 3px 7px;
-  border: 1px solid var(--line);
+  padding: 0 11px;
+  border: 1px solid var(--line-strong);
   border-radius: 7px;
   color: var(--ink-soft);
-  background: var(--surface-muted);
-  font-size: 11px;
-  line-height: 1.2;
+  background: var(--surface);
+  font-size: 13px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
   user-select: none;
-  transition: 120ms ease;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 
 .choice-chip:hover span {
-  border-color: #b6c1d0;
+  border-color: #98a8c1;
   color: var(--ink);
 }
 
+/* Filled when selected so the chosen values read at a glance. */
 .choice-chip input:checked + span {
-  border-color: #8eaaec;
-  color: #17459f;
-  background: var(--primary-soft);
-  box-shadow: inset 0 0 0 1px rgba(36, 89, 211, 0.08);
+  border-color: var(--primary);
+  color: #fff;
+  background: var(--primary);
 }
 
 .choice-chip input:focus-visible + span {
-  outline: 3px solid rgba(36, 89, 211, 0.2);
+  outline: 3px solid rgba(36, 89, 211, 0.28);
   outline-offset: 2px;
 }
 
@@ -1478,22 +1340,67 @@ h2 {
   background: var(--danger-soft);
 }
 
+.choice-chip--invalid input:checked + span {
+  border-color: var(--danger);
+  color: #fff;
+  background: var(--danger);
+}
+
+/* Rack levels read as one row of oven shelf positions: 无, 0, 1 … 5. */
+.choice-grid--compact {
+  display: inline-flex;
+  max-width: 100%;
+  gap: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface);
+}
+
 .choice-grid--compact .choice-chip span {
-  min-width: 31px;
+  min-width: 46px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.choice-grid--compact .choice-chip:first-child span {
+  border-left: 0;
+}
+
+.choice-grid--compact .choice-chip input:focus-visible + span {
+  outline-offset: -3px;
+}
+
+.field.has-error .choice-grid--compact {
+  margin: 0;
+  padding: 0;
+  border-color: var(--danger);
+  box-shadow: none;
 }
 
 .annotation-actions {
-  padding: 7px 14px 9px;
+  padding: 10px 16px 12px;
   border-top: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.98);
   box-shadow: 0 -8px 22px rgba(29, 42, 61, 0.04);
 }
 
+.save-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
 .save-state {
-  min-height: 14px;
-  margin-bottom: 4px;
+  min-width: 0;
+  min-height: 16px;
   color: var(--ink-faint);
-  font-size: 11px;
+  font-size: 12px;
+  line-height: 1.35;
 }
 
 .save-state--dirty { color: var(--warning); }
@@ -1506,7 +1413,7 @@ h2 {
 }
 
 .save-buttons .button:first-child {
-  flex: 0 0 84px;
+  flex: 0 0 96px;
 }
 
 .save-buttons .button:last-child {
@@ -1515,11 +1422,94 @@ h2 {
 
 .save-shortcut {
   display: none;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+  color: var(--ink-faint);
+  font-size: 11px;
+}
+
+.save-shortcut kbd {
+  display: inline-grid;
+  min-width: 20px;
+  height: 18px;
+  place-items: center;
+  margin-left: 6px;
+  padding: 0 4px;
+  border: 1px solid var(--line-strong);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  color: var(--ink-soft);
+  background: var(--surface-muted);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.save-shortcut kbd:first-child {
+  margin-left: 0;
+}
+
+.save-shortcut kbd + kbd {
+  margin-left: 2px;
 }
 
 .annotation-actions .button {
-  min-height: 34px;
-  font-size: 13px;
+  min-height: 38px;
+  font-size: 14px;
+}
+
+/* Tall windows (1080p at 100%): spend the spare height on larger targets. */
+@media (min-width: 981px) and (min-height: 900px) {
+  .save-shortcut {
+    display: flex;
+  }
+
+  #annotationFields {
+    gap: 18px;
+    padding: 18px 18px 20px;
+  }
+
+  .field-row {
+    gap: 12px;
+  }
+
+  .field-label {
+    margin-bottom: 6px;
+    font-size: 14px;
+  }
+
+  .field input,
+  .field select {
+    height: 38px;
+  }
+
+  .choice-grid {
+    gap: 8px;
+  }
+
+  .choice-chip span {
+    height: 34px;
+    padding: 0 13px;
+    font-size: 14px;
+  }
+
+  .choice-grid--compact .choice-chip span {
+    min-width: 52px;
+  }
+
+  .status-banner {
+    margin: 14px 18px 0;
+    padding: 8px 12px;
+  }
+
+  .annotation-actions {
+    padding: 12px 18px 14px;
+  }
+
+  .annotation-actions .button {
+    min-height: 42px;
+  }
 }
 
 .spinner {
@@ -2051,104 +2041,122 @@ h2 {
   margin-top: 14px;
 }
 
-/* Keep every annotation control visible in common laptop-height windows. */
-@media (min-width: 981px) and (max-height: 820px) {
+/* Keep every annotation control visible without scrolling in short windows
+   (1080p screens at 125% scaling, 1366×768 laptops). */
+@media (min-width: 981px) and (max-height: 800px) {
   .app-shell {
-    grid-template-rows: 64px minmax(0, 1fr);
+    grid-template-rows: 50px minmax(0, 1fr);
   }
 
-  .annotation-header {
-    padding: 6px 12px 5px;
+  .viewer-panel {
+    grid-template-rows: 42px minmax(0, 1fr) 50px;
   }
 
-  .annotation-header h2 {
-    font-size: 17px;
+  .sidebar-heading {
+    padding: 10px 12px 8px;
   }
 
-  .schema-version {
-    min-height: 20px;
-    padding: 2px 6px;
+  .list-tools {
+    gap: 6px;
+    padding-bottom: 8px;
   }
 
   .status-banner {
-    align-items: center;
-    gap: 5px;
-    margin: 0 12px 4px;
-    padding: 4px 6px;
+    margin: 8px 14px 0;
+    padding: 5px 9px;
   }
 
   #annotationFields {
-    padding: 0 12px 4px;
+    gap: 10px;
+    padding: 10px 14px 12px;
   }
 
-  .field-grid {
-    gap: 6px;
-  }
-
-  .field {
-    margin-bottom: 4px;
+  .field-row {
+    gap: 8px;
   }
 
   .field-label {
-    margin-bottom: 2px;
-  }
-
-  .field-grid .field-label {
-    align-items: center;
-  }
-
-  .field-grid .field-name {
-    align-items: baseline;
-    flex-direction: row;
-  }
-
-  .field-grid .field-name code {
-    display: none;
-  }
-
-  .field-label b {
-    font-size: 13px;
-  }
-
-  .json-type {
-    min-height: 16px;
-    padding: 1px 4px;
+    margin-bottom: 4px;
+    font-size: 12.5px;
   }
 
   .field input,
   .field select {
-    height: 33px;
+    height: 31px;
+    font-size: 13px;
+  }
+
+  .choice-grid {
+    gap: 5px;
   }
 
   .choice-chip span {
-    min-height: 26px;
-    padding: 2px 6px;
+    height: 28px;
+    padding: 0 9px;
+    font-size: 12.5px;
+  }
+
+  .choice-grid--compact .choice-chip span {
+    min-width: 42px;
   }
 
   .annotation-actions {
-    padding: 4px 12px 6px;
+    padding: 8px 14px 10px;
   }
 
-  .save-state {
-    min-height: 12px;
-    margin-bottom: 2px;
-    font-size: 11px;
+  .save-meta {
+    margin-bottom: 6px;
   }
 
   .annotation-actions .button {
-    min-height: 30px;
+    min-height: 34px;
+  }
+}
+
+@media (min-width: 981px) and (max-height: 690px) {
+  .app-shell {
+    grid-template-rows: 46px minmax(0, 1fr);
+  }
+
+  .status-banner p {
+    display: none;
+  }
+
+  #annotationFields {
+    gap: 8px;
+    padding: 8px 14px 10px;
+  }
+
+  .field-label {
+    margin-bottom: 3px;
+    font-size: 12px;
+  }
+
+  .field input,
+  .field select {
+    height: 29px;
+  }
+
+  .choice-grid {
+    gap: 4px;
+  }
+
+  .choice-chip span {
+    height: 26px;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+
+  .annotation-actions .button {
+    min-height: 32px;
   }
 }
 
 @media (max-width: 1240px) {
-  .workspace {
-    grid-template-columns: 238px minmax(360px, 1fr) 352px;
-  }
-
   .topbar {
-    grid-template-columns: minmax(210px, 1fr) auto minmax(250px, 1fr);
+    grid-template-columns: minmax(160px, 1fr) auto minmax(max-content, 1fr);
     gap: 12px;
-    padding-inline: 14px;
+    padding-inline: 12px;
   }
 
   .stat-pill {
@@ -2158,10 +2166,6 @@ h2 {
 
   .shortcut-hint {
     display: none;
-  }
-
-  .list-tools {
-    grid-template-columns: 1fr;
   }
 }
 
@@ -2178,7 +2182,7 @@ h2 {
 
   .topbar {
     grid-template-columns: 1fr auto;
-    min-height: 66px;
+    min-height: 56px;
   }
 
   .topbar-stats {
@@ -2212,12 +2216,6 @@ h2 {
     overflow: visible;
   }
 
-  #annotationFields {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0 24px;
-  }
-
   .statistics-dialog {
     width: calc(100vw - 24px);
     height: calc(100dvh - 32px);
@@ -2233,6 +2231,7 @@ h2 {
   }
 
   .topbar-actions {
+    flex-wrap: wrap;
     justify-content: space-between;
   }
 
@@ -2251,7 +2250,7 @@ h2 {
     display: flex;
     overflow-x: auto;
     overflow-y: hidden;
-    padding: 0 10px 12px;
+    padding: 6px 10px 12px;
   }
 
   .image-item {
@@ -2262,20 +2261,6 @@ h2 {
   .viewer-panel {
     height: 68vh;
     min-height: 480px;
-  }
-
-  #annotationFields {
-    display: block;
-  }
-
-  .annotation-header,
-  #annotationFields,
-  .annotation-actions {
-    padding-inline: 14px;
-  }
-
-  .status-banner {
-    margin-inline: 14px;
   }
 
   .service-status,
@@ -2336,10 +2321,17 @@ h2 {
 }
 
 @media (max-width: 420px) {
-  .field-grid--identity,
-  .field-grid--numbers {
-    grid-template-columns: 1fr;
-    gap: 0;
+  .field-row--pair,
+  .field-row--weights {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .field-row--recipe {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .field-row--recipe > .field:first-child {
+    grid-column: 1 / -1;
   }
 
   .statistics-overview,
@@ -2349,16 +2341,6 @@ h2 {
 
   .topbar-actions {
     gap: 7px;
-  }
-}
-
-@media (max-width: 360px) {
-  #annotationFields :is(.weight-fields, .recipe-count-fields) .field-name code {
-    font-size: 9px;
-  }
-
-  #annotationFields :is(.weight-fields, .recipe-count-fields) .json-type {
-    font-size: 8px;
   }
 }
 

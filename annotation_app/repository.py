@@ -108,6 +108,8 @@ class AnnotationRepository:
         # 所有写入和删除共用锁；同 stem 不同扩展也可能共享一个 JSON。
         self.mutation_lock = RLock()
         self._document_cache: OrderedDict[Path, tuple[tuple[int, ...], Any]] = OrderedDict()
+        # 图像列表行缓存：键为（图像元数据，sidecar 元数据），任一变化即重建该行。
+        self._listing_cache: dict[Path, tuple[tuple[Any, Any], dict[str, Any], str]] = {}
 
     @staticmethod
     def _prepare_data_dir(data_dir: str | Path, *, create: bool) -> Path:
@@ -213,57 +215,116 @@ class AnnotationRepository:
                 continue
             yield resolved
 
+    def _list_item(
+        self,
+        resolved: Path,
+        image_id: str,
+        size: int,
+        mtime_ns: int,
+    ) -> dict[str, Any]:
+        sidecar = self.sidecar_path(resolved)
+        annotation_exists = sidecar.is_file()
+        annotation_valid: bool | None = None
+        annotation_error: str | None = None
+        revision: str | None = None
+        annotations: dict[str, Any] | None = None
+        if annotation_exists:
+            try:
+                document, revision = self._read_document(resolved)
+                annotations = document.annotations.model_dump(mode="json")
+                annotation_valid = True
+            except InvalidAnnotationFileError as exc:
+                annotation_valid = False
+                annotation_error = str(exc)
+                try:
+                    revision = file_revision(sidecar)
+                except OSError:
+                    revision = None
+        else:
+            # 未标注图像按表单默认值参与筛选；损坏的标注保留为 None。
+            annotations = AnnotationValues().model_dump(mode="json")
+        return {
+            "image_id": image_id,
+            "name": resolved.name,
+            "relative_dir": PurePosixPath(image_id).parent.as_posix()
+            if "/" in image_id
+            else "",
+            "annotation_exists": annotation_exists,
+            "annotation_valid": annotation_valid,
+            "annotation_error": annotation_error,
+            "annotations": annotations,
+            "revision": revision,
+            "size": size,
+            "modified_at": datetime.fromtimestamp(
+                mtime_ns / 1_000_000_000, tz=timezone.utc
+            ).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+        }
+
     def list_images(self, image_paths: Iterable[Path] | None = None) -> list[dict[str, Any]]:
         items: list[dict[str, Any]] = []
         for resolved in self._iter_image_paths() if image_paths is None else image_paths:
             image_id = self.image_id_for_path(resolved)
-            sidecar = self.sidecar_path(resolved)
-            annotation_exists = sidecar.is_file()
-            annotation_valid: bool | None = None
-            annotation_error: str | None = None
-            revision: str | None = None
-            annotations: dict[str, Any] | None = None
-            if annotation_exists:
-                try:
-                    document, revision = self._read_document(resolved)
-                    annotations = document.annotations.model_dump(mode="json")
-                    annotation_valid = True
-                except InvalidAnnotationFileError as exc:
-                    annotation_valid = False
-                    annotation_error = str(exc)
-                    try:
-                        revision = file_revision(sidecar)
-                    except OSError:
-                        revision = None
-            else:
-                # 未标注图像按表单默认值参与筛选；损坏的标注保留为 None。
-                annotations = AnnotationValues().model_dump(mode="json")
-
             try:
-                stat = resolved.stat()
+                metadata = resolved.stat()
             except FileNotFoundError:
                 # 扫描过程中允许外部相机/文件管理器移走文件。
                 continue
             items.append(
-                {
-                    "image_id": image_id,
-                    "name": resolved.name,
-                    "relative_dir": PurePosixPath(image_id).parent.as_posix()
-                    if "/" in image_id
-                    else "",
-                    "annotation_exists": annotation_exists,
-                    "annotation_valid": annotation_valid,
-                    "annotation_error": annotation_error,
-                    "annotations": annotations,
-                    "revision": revision,
-                    "size": stat.st_size,
-                    "modified_at": datetime.fromtimestamp(
-                        stat.st_mtime, tz=timezone.utc
-                    ).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
-                }
+                self._list_item(resolved, image_id, metadata.st_size, metadata.st_mtime_ns)
             )
 
         return sorted(items, key=lambda item: item["image_id"].casefold())
+
+    def list_indexed_images(self, records: Iterable[Any]) -> list[dict[str, Any]]:
+        """按目录索引列出图像，每张只做一次图像 stat 和一次 sidecar lstat。
+
+        ``records`` 为目录监视器的索引项（含 ``image_id``、``path``、``stamp``）。
+        索引后又被改写或删除的图像暂不列出，等待索引刷新；两份元数据都未变化的行
+        直接复用缓存。返回的字典为共享缓存，调用方不得原地修改。
+        """
+        previous = self._listing_cache
+        current: dict[Path, tuple[tuple[Any, Any], dict[str, Any], str]] = {}
+        rows: list[tuple[str, dict[str, Any]]] = []
+        for record in records:
+            path = record.path
+            stamp = record.stamp
+            try:
+                metadata = os.stat(path)
+            except OSError:
+                continue
+            if (
+                metadata.st_size != stamp.size
+                or metadata.st_mtime_ns != stamp.mtime_ns
+                or metadata.st_ctime_ns != stamp.ctime_ns
+                or metadata.st_ino != stamp.inode
+            ):
+                continue
+            try:
+                sidecar = os.lstat(self.sidecar_path(path))
+            except FileNotFoundError:
+                sidecar_key: Any = None
+            except OSError:
+                sidecar_key = False
+            else:
+                # 符号链接等非常规 sidecar 每次都走完整校验，不进入缓存。
+                sidecar_key = (
+                    (sidecar.st_mtime_ns, sidecar.st_ctime_ns, sidecar.st_size, sidecar.st_ino)
+                    if stat.S_ISREG(sidecar.st_mode)
+                    else False
+                )
+            key = (stamp, sidecar_key)
+            cached = previous.get(path)
+            if cached is not None and cached[0] == key:
+                entry = cached
+            else:
+                item = self._list_item(path, record.image_id, stamp.size, stamp.mtime_ns)
+                entry = (key, item, record.image_id.casefold())
+            if sidecar_key is not False:
+                current[path] = entry
+            rows.append((entry[2], entry[1]))
+        self._listing_cache = current
+        rows.sort(key=lambda row: row[0])
+        return [item for _, item in rows]
 
     def collect_annotation_documents(
         self,
@@ -323,6 +384,21 @@ class AnnotationRepository:
 
     def _read_document(self, image_path: Path) -> tuple[AnnotationDocument, str]:
         with self.mutation_lock:
+            # 快速路径：普通文件且元数据与缓存一致时直接复用。符号链接、目录替换等
+            # 会改变 lstat 结果，从而落到下方的完整安全校验。
+            try:
+                quick = os.lstat(self.sidecar_path(image_path))
+            except OSError:
+                quick = None
+            if quick is not None and stat.S_ISREG(quick.st_mode):
+                cached = self._document_cache.get(image_path)
+                if cached is not None and cached[0] == (
+                    quick.st_mtime_ns, quick.st_ctime_ns, quick.st_size, quick.st_ino
+                ):
+                    self._document_cache.move_to_end(image_path)
+                    if isinstance(cached[1], str):
+                        raise InvalidAnnotationFileError(cached[1])
+                    return cached[1]
             sidecar = self.checked_sidecar_path(image_path)
             try:
                 metadata = sidecar.stat()
@@ -506,4 +582,5 @@ class AnnotationRepository:
                 raise DeleteImageError(f"删除失败：{exc}", state()) from exc
             finally:
                 self._document_cache.pop(image_path, None)
+                self._listing_cache.pop(image_path, None)
             return {"status": "deleted", **state()}

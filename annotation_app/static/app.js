@@ -369,13 +369,18 @@
     const definitions = Array.isArray(config.fields) ? config.fields : [];
     for (const definition of definitions) {
       if (!definition || !definition.name) continue;
-      const typeNode = document.querySelector(`[data-json-type="${definition.name}"]`);
-      if (typeNode && definition.json_type) {
-        typeNode.textContent = String(definition.json_type);
-      }
+      const hasDefault = Object.prototype.hasOwnProperty.call(definition, "default");
       const defaultNode = document.querySelector(`[data-json-default="${definition.name}"]`);
-      if (defaultNode && Object.prototype.hasOwnProperty.call(definition, "default")) {
+      if (defaultNode && hasDefault) {
         defaultNode.textContent = JSON.stringify(definition.default);
+      }
+      // JSON key, type and default stay out of the form; hovering a label shows them.
+      const labelNode = document.querySelector(`.field-label[data-field="${definition.name}"]`);
+      if (labelNode) {
+        const details = [`JSON 字段 ${definition.name}`];
+        if (definition.json_type) details.push(`类型 ${definition.json_type}`);
+        if (hasDefault) details.push(`默认 ${JSON.stringify(definition.default)}`);
+        labelNode.title = details.join("，");
       }
     }
   }
@@ -2078,26 +2083,16 @@
     button.title = String(item.name || item.id);
     button.disabled = state.saving || state.deleting || state.switchingFolder || state.directoryStale;
 
-    const thumb = document.createElement("span");
-    thumb.className = "image-thumb";
-    const extension = String(item.name || "").split(".").pop();
-    thumb.textContent = extension ? extension.slice(0, 4).toUpperCase() : "IMG";
-
-    const copy = document.createElement("span");
-    copy.className = "image-item-copy";
+    const dot = document.createElement("span");
+    dot.className = `state-dot state-dot--${status}`;
+    dot.setAttribute("aria-hidden", "true");
     const name = document.createElement("span");
     name.className = "image-item-name";
     name.textContent = String(item.name || item.id);
     const itemState = document.createElement("span");
     itemState.className = `image-item-state image-item-state--${status}`;
     itemState.textContent = labels[status];
-    copy.append(name, itemState);
-
-    const dot = document.createElement("span");
-    dot.className = `state-dot state-dot--${status}`;
-    dot.title = labels[status];
-    dot.setAttribute("aria-label", labels[status]);
-    button.append(thumb, copy, dot);
+    button.append(dot, name, itemState);
     button.addEventListener("click", () => selectImage(item.id));
     return button;
   }

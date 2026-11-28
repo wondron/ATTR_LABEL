@@ -18,7 +18,13 @@ from typing import Any, AsyncIterator, BinaryIO, Literal, NoReturn
 from urllib.parse import quote
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request
-from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    JSONResponse,
+    Response,
+    StreamingResponse,
+)
 from fastapi.staticfiles import StaticFiles
 from starlette.types import Receive, Scope, Send
 
@@ -60,42 +66,132 @@ CLIENT_SESSION_IDLE_SECONDS = 12 * 60 * 60
 CLIENT_SESSION_REAP_INTERVAL_SECONDS = 5 * 60
 
 
-@dataclass(slots=True)
+@dataclass(slots=True, eq=False)
+class SharedDirectory:
+    """Repository caches and watcher shared by every session using one folder."""
+
+    data_dir: Path
+    repository: AnnotationRepository
+    directory_sync: DirectorySyncService
+    references: int = 0
+
+
+class SharedDirectoryRegistry:
+    """Run one directory watcher per folder, however many browsers use it.
+
+    Each watcher keeps its own generation 0; per-browser directory generations
+    live on ``ClientDirectorySession`` and never reach the shared watcher.
+    """
+
+    def __init__(self, *, wait_for_initial_scan: bool) -> None:
+        self._wait_for_initial_scan = wait_for_initial_scan
+        self._directories: dict[Path, SharedDirectory] = {}
+        self._lock = asyncio.Lock()
+
+    async def acquire(
+        self,
+        repository: AnnotationRepository,
+        directory_sync: DirectorySyncService | None = None,
+    ) -> SharedDirectory:
+        """Return the running state for ``repository.data_dir``, starting it once."""
+        async with self._lock:
+            shared = self._directories.get(repository.data_dir)
+            if shared is None:
+                directory_sync = directory_sync or DirectorySyncService()
+                await directory_sync.start(
+                    repository.data_dir,
+                    0,
+                    wait_for_initial_scan=self._wait_for_initial_scan,
+                )
+                shared = SharedDirectory(repository.data_dir, repository, directory_sync)
+                self._directories[repository.data_dir] = shared
+            shared.references += 1
+            return shared
+
+    async def release(self, shared: SharedDirectory) -> None:
+        async with self._lock:
+            shared.references -= 1
+            if shared.references > 0 or self._directories.get(shared.data_dir) is not shared:
+                return
+            del self._directories[shared.data_dir]
+        await shared.directory_sync.stop()
+
+    async def close(self) -> None:
+        async with self._lock:
+            remaining = list(self._directories.values())
+            self._directories.clear()
+        if remaining:
+            await asyncio.gather(
+                *(shared.directory_sync.stop() for shared in remaining),
+                return_exceptions=True,
+            )
+
+
+@dataclass(slots=True, eq=False)
 class ClientDirectorySession:
-    """Directory selection and watcher state owned by one browser session."""
+    """Directory selection owned by one browser session."""
 
     session_id: str
-    repository: AnnotationRepository
-    directory_sync: DirectorySyncService = field(default_factory=DirectorySyncService)
+    registry: SharedDirectoryRegistry
+    default_repository: AnnotationRepository
+    shared: SharedDirectory | None = None
     directory_generation: int = 0
     directory_switch_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     start_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
-    started: bool = False
+    # Set (and replaced) whenever this session switches folders, waking its
+    # event streams so other tabs learn the old generation is stale.
+    directory_changed: asyncio.Event = field(default_factory=asyncio.Event)
     active_streams: int = 0
     last_seen: float = field(default_factory=time.monotonic)
+
+    @property
+    def started(self) -> bool:
+        return self.shared is not None
+
+    @property
+    def repository(self) -> AnnotationRepository:
+        shared = self.shared
+        return self.default_repository if shared is None else shared.repository
+
+    @property
+    def directory_sync(self) -> DirectorySyncService:
+        shared = self.shared
+        if shared is None:
+            raise RuntimeError("browser session has not started watching a folder")
+        return shared.directory_sync
 
     def touch(self) -> None:
         self.last_seen = time.monotonic()
 
-    async def ensure_started(self, *, wait_for_initial_scan: bool) -> None:
-        if self.started:
+    async def ensure_started(self) -> None:
+        if self.shared is not None:
             return
         async with self.start_lock:
-            if self.started:
-                return
-            await self.directory_sync.start(
-                self.repository.data_dir,
-                self.directory_generation,
-                wait_for_initial_scan=wait_for_initial_scan,
-            )
-            self.started = True
+            if self.shared is None:
+                self.shared = await self.registry.acquire(self.default_repository)
+
+    async def switch_to(self, repository: AnnotationRepository, generation: int) -> None:
+        """Watch ``repository``'s folder once its index is ready, then release the old one."""
+        async with self.start_lock:
+            previous = self.shared
+            shared = await self.registry.acquire(repository)
+            try:
+                await shared.directory_sync.wait_for_initial_scan()
+            except BaseException:
+                await self.registry.release(shared)
+                raise
+            self.shared = shared
+            self.directory_generation = generation
+            changed, self.directory_changed = self.directory_changed, asyncio.Event()
+            changed.set()
+        if previous is not None:
+            await self.registry.release(previous)
 
     async def stop(self) -> None:
         async with self.start_lock:
-            if not self.started:
-                return
-            await self.directory_sync.stop()
-            self.started = False
+            shared, self.shared = self.shared, None
+        if shared is not None:
+            await self.registry.release(shared)
 
 
 def _matches_stamp(metadata: os.stat_result, stamp: FileStamp, *, compare_ctime: bool = True) -> bool:
@@ -437,7 +533,12 @@ def create_app(
     effective_allowed_roots = resolved_allowed_roots or (
         initial_repository.data_dir,
     )
+    # Watches the initial folder for the whole app lifetime; browser sessions
+    # on that folder share it through the registry.
     health_directory_sync = DirectorySyncService()
+    shared_directories = SharedDirectoryRegistry(
+        wait_for_initial_scan=wait_for_initial_scan
+    )
     shutdown_requested = asyncio.Event()
     client_sessions: dict[str, ClientDirectorySession] = {}
     retired_client_sessions: dict[str, ClientDirectorySession] = {}
@@ -460,9 +561,8 @@ def create_app(
                     new_session_id = secrets.token_urlsafe(32)
                 client_session = ClientDirectorySession(
                     session_id=new_session_id,
-                    repository=AnnotationRepository(
-                        initial_repository.data_dir
-                    ),
+                    registry=shared_directories,
+                    default_repository=initial_repository,
                 )
                 client_sessions[new_session_id] = client_session
                 created = True
@@ -470,9 +570,7 @@ def create_app(
                 client_session.touch()
 
         if client_session is not None and start:
-            await client_session.ensure_started(
-                wait_for_initial_scan=wait_for_initial_scan
-            )
+            await client_session.ensure_started()
         return client_session, created
 
     async def reap_idle_client_sessions() -> None:
@@ -509,10 +607,8 @@ def create_app(
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         shutdown_requested.clear()
-        await health_directory_sync.start(
-            initial_repository.data_dir,
-            0,
-            wait_for_initial_scan=wait_for_initial_scan,
+        initial_shared = await shared_directories.acquire(
+            initial_repository, health_directory_sync
         )
         session_reaper = asyncio.create_task(
             reap_idle_client_sessions(),
@@ -536,7 +632,8 @@ def create_app(
                     *(session.stop() for session in sessions),
                     return_exceptions=True,
                 )
-            await health_directory_sync.stop()
+            await shared_directories.release(initial_shared)
+            await shared_directories.close()
 
     app = FastAPI(
         title="多属性图像标注工具",
@@ -831,13 +928,7 @@ def create_app(
 
             changed = candidate.data_dir != current_repository.data_dir
             if changed:
-                new_generation = current_generation + 1
-                await client_session.directory_sync.switch_directory(
-                    candidate.data_dir,
-                    new_generation,
-                )
-                client_session.repository = candidate
-                client_session.directory_generation = new_generation
+                await client_session.switch_to(candidate, current_generation + 1)
             return {
                 "status": "selected",
                 "changed": changed,
@@ -853,22 +944,19 @@ def create_app(
         offset: int = Query(default=0, ge=0),
         limit: int = Query(default=100000, ge=1, le=100000),
         directory_generation: int | None = Query(default=None, ge=0),
-    ) -> dict[str, Any]:
+    ) -> Response:
         client_session = client_session_for_request(http_request)
         current_repository, current_generation = repository_for_generation(
             client_session,
             directory_generation
         )
-        directory_sync = client_session.directory_sync
-        snapshot = directory_sync.ready_snapshot(current_generation)
-
-        def collect_images() -> list[dict[str, Any]]:
-            items = current_repository.list_images(_ready_image_paths(snapshot))
-            # 收集标注期间已被覆盖或删除的路径等待索引刷新。
-            return [item for item in items if directory_sync.is_ready(item["image_id"], current_generation)]
+        records = list(client_session.directory_sync.ready_snapshot().values())
 
         try:
-            all_items = await asyncio.to_thread(collect_images)
+            # 索引后被覆盖或删除的图像由 list_indexed_images 跳过，等待索引刷新。
+            all_items = await asyncio.to_thread(
+                current_repository.list_indexed_images, records
+            )
         except RepositoryError as exc:
             _raise_repository_http(exc)
 
@@ -896,22 +984,26 @@ def create_app(
             ]
 
         total_filtered = len(filtered)
-        page = filtered[offset : offset + limit]
-        for item in page:
-            item["image_url"] = (
-                "/api/v1/image?image_id="
+        generation_query = f"&directory_generation={current_generation}"
+        # Listed rows are shared cache entries; add the URL to copies.
+        page = [
+            {
+                **item,
+                "image_url": "/api/v1/image?image_id="
                 + quote(item["image_id"], safe="")
-                + f"&directory_generation={current_generation}"
-            )
+                + generation_query,
+            }
+            for item in filtered[offset : offset + limit]
+        ]
 
-        return {
+        return JSONResponse({
             "items": page,
             "offset": offset,
             "limit": limit,
             "filtered_total": total_filtered,
             "summary": summary,
             "directory_generation": current_generation,
-        }
+        })
 
     @app.get("/api/v1/image-events")
     async def get_image_events(
@@ -925,7 +1017,10 @@ def create_app(
             client_session,
             directory_generation,
         )
+        # Captured together with the generation: a later folder switch sets
+        # this event, which ends the stream with "directory-changed".
         directory_sync = client_session.directory_sync
+        directory_changed = client_session.directory_changed
 
         def encode_event(
             event_name: str,
@@ -946,9 +1041,10 @@ def create_app(
             client_session.active_streams += 1
             client_session.touch()
             subscriber_id, event_queue = directory_sync.subscribe(
-                current_generation
+                directory_sync.generation
             )
             shutdown_waiter = asyncio.create_task(shutdown_requested.wait())
+            switch_waiter = asyncio.create_task(directory_changed.wait())
             change_waiter: asyncio.Task[DirectoryChange] | None = None
             try:
                 yield "retry: 2000\n" + encode_event(
@@ -960,14 +1056,32 @@ def create_app(
                     },
                 )
                 while not shutdown_requested.is_set():
+                    if directory_changed.is_set():
+                        yield encode_event(
+                            "directory-changed",
+                            {
+                                "type": "directory-changed",
+                                "sequence": directory_sync.current_sequence,
+                                "directory_generation": current_generation,
+                                "current_directory_generation": (
+                                    client_session.directory_generation
+                                ),
+                            },
+                        )
+                        break
                     change_waiter = asyncio.create_task(event_queue.get())
                     done, _ = await asyncio.wait(
-                        (change_waiter, shutdown_waiter),
+                        (change_waiter, shutdown_waiter, switch_waiter),
                         timeout=15.0,
                         return_when=asyncio.FIRST_COMPLETED,
                     )
                     if shutdown_waiter in done:
                         break
+                    if switch_waiter in done and change_waiter not in done:
+                        change_waiter.cancel()
+                        await asyncio.gather(change_waiter, return_exceptions=True)
+                        change_waiter = None
+                        continue
                     if change_waiter not in done:
                         change_waiter.cancel()
                         await asyncio.gather(change_waiter, return_exceptions=True)
@@ -994,15 +1108,17 @@ def create_app(
                         "moved": "image-moved",
                         "deleted": "image-deleted",
                     }.get(change.kind, change.kind)
+                    payload = change.as_dict()
+                    # The shared watcher runs at generation 0; clients compare
+                    # against the generation of their own folder selection.
+                    payload["directory_generation"] = current_generation
                     yield encode_event(
                         event_name,
-                        change.as_dict(),
+                        payload,
                         event_id=change.sequence,
                     )
-                    if change.kind == "directory-changed":
-                        break
             finally:
-                waiters: list[asyncio.Task[Any]] = [shutdown_waiter]
+                waiters: list[asyncio.Task[Any]] = [shutdown_waiter, switch_waiter]
                 if change_waiter is not None:
                     waiters.append(change_waiter)
                 for waiter in waiters:
@@ -1034,8 +1150,7 @@ def create_app(
             client_session,
             directory_generation
         )
-        directory_sync = client_session.directory_sync
-        snapshot = directory_sync.ready_snapshot(current_generation)
+        snapshot = client_session.directory_sync.ready_snapshot()
         if image_ids is not None:
             selected_ids = set(image_ids)
             snapshot = {
@@ -1093,7 +1208,7 @@ def create_app(
             archive = await asyncio.to_thread(
                 create_export_archive,
                 current_repository,
-                lambda image_id: directory_sync.is_ready(image_id, current_generation),
+                directory_sync.is_ready,
             )
         except NoAnnotatedDataError as exc:
             raise HTTPException(
@@ -1172,11 +1287,11 @@ def create_app(
         except RepositoryError as exc:
             _raise_repository_http(exc)
 
-        record = directory_sync.ready_snapshot(current_generation).get(canonical_id)
+        record = directory_sync.ready_snapshot().get(canonical_id)
         if record is None or record.path != image_path:
             raise _image_not_ready()
         # 只有访问该图片时才读取内容，目录列表和统计只使用路径索引。
-        if not await directory_sync.validate_image(canonical_id, current_generation):
+        if not await directory_sync.validate_image(canonical_id):
             raise _image_not_ready()
         try:
             snapshot = await asyncio.to_thread(_copy_image_snapshot, record)
@@ -1284,7 +1399,7 @@ def create_app(
             "client_directory_session",
             None,
         )
-        if client_session is None:
+        if client_session is None or not client_session.started:
             current_repository = initial_repository
             current_generation = 0
             directory_sync = health_directory_sync
