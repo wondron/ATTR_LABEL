@@ -1195,3 +1195,94 @@ test("live image updates obey applied filters and select a new matching image af
   assert.deepEqual(app.visible(), []);
   assert.equal(app.selected(), null);
 });
+
+function putBodies(app) {
+  return app.requests.filter((request) => request.method === "PUT")
+    .map((request) => ({ id: request.params.get("image_id"), ...JSON.parse(request.options.body).annotations }));
+}
+
+function typeRecipe(app, value) {
+  const input = app.get("recipeNameInput");
+  input.value = value;
+  input.dispatchEvent({ type: "input" });
+}
+
+test("R saves, moves next, and carries food and recipe names into the next image as an unsaved draft", async () => {
+  const app = await createSelectedApp([image("第一张.jpg"), image("第二张.jpg"), image("第三张.jpg")]);
+  app.edit("鸡翅");
+  typeRecipe(app, "奥尔良烤翅");
+  app.key("r");
+  await flush();
+  assert.deepEqual(putBodies(app).map((body) => [body.id, body.food_name, body.recipe_name]),
+    [["第一张.jpg", "鸡翅", "奥尔良烤翅"]]);
+  assert.equal(app.selected(), "第二张.jpg");
+  assert.equal(app.get("foodNameInput").value, "鸡翅");
+  assert.equal(app.get("recipeNameInput").value, "奥尔良烤翅");
+  assert.equal(app.get("statusBannerTitle").textContent, "已带入名称");
+  const leave = { type: "beforeunload", bubbles: false };
+  app.window.dispatchEvent(leave);
+  assert.equal(leave.defaultPrevented, true, "carried names are an unsaved draft for the next image");
+  assert.equal(app.server.images.find((item) => item.id === "第二张.jpg").annotated, false);
+
+  // The button does the same, so a run of photos of one dish keeps its names.
+  app.get("saveCarryButton").click();
+  await flush();
+  assert.deepEqual(putBodies(app).map((body) => [body.id, body.food_name]),
+    [["第一张.jpg", "鸡翅"], ["第二张.jpg", "鸡翅"]]);
+  assert.equal(app.selected(), "第三张.jpg");
+  assert.equal(app.get("foodNameInput").value, "鸡翅");
+  assert.equal(app.get("recipeNameInput").value, "奥尔良烤翅");
+});
+
+test("carried names only fill default fields and never overwrite names the next image already has", async () => {
+  const app = await createSelectedApp([
+    image("第一张.jpg"),
+    annotatedImage("第二张.jpg", { food_name: "土豆", recipe_name: "无" }),
+  ]);
+  app.edit("鸡翅");
+  typeRecipe(app, "奥尔良烤翅");
+  app.get("saveCarryButton").click();
+  await flush();
+  assert.equal(app.selected(), "第二张.jpg");
+  assert.equal(app.get("foodNameInput").value, "土豆");
+  assert.equal(app.get("recipeNameInput").value, "奥尔良烤翅");
+  assert.match(app.get("toastRegion").textContent, /保留已有名称/);
+  assert.equal(putBodies(app).length, 1, "nothing is written to the next image until it is saved");
+});
+
+test("R on an unchanged labelled image moves on without saving and still carries its names", async () => {
+  const app = await createSelectedApp([
+    annotatedImage("第一张.jpg", { food_name: "红薯", recipe_name: "烤红薯" }),
+    image("第二张.jpg"),
+  ]);
+  assert.equal(app.get("saveNextButton").disabled, true);
+  assert.equal(app.get("saveCarryButton").disabled, false);
+  app.key("R");
+  await flush();
+  assert.equal(putBodies(app).length, 0);
+  assert.equal(app.selected(), "第二张.jpg");
+  assert.equal(app.get("foodNameInput").value, "红薯");
+  assert.equal(app.get("recipeNameInput").value, "烤红薯");
+});
+
+test("R does nothing while typing, repeating, or using modifiers", async () => {
+  const app = await createSelectedApp([image("第一张.jpg"), image("第二张.jpg")]);
+  app.edit("鸡翅");
+  app.key("r", app.get("foodNameInput"));
+  app.key("r", app.get("recipeNameInput"));
+  for (const flag of ["repeat", "ctrlKey", "metaKey", "altKey", "isComposing"]) app.key("r", app.document.body, { [flag]: true });
+  await flush();
+  assert.equal(putBodies(app).length, 0);
+  assert.equal(app.selected(), "第一张.jpg");
+});
+
+test("the bottom-right corner shows every shortcut: E and R on their buttons, the rest in one row", () => {
+  const html = fs.readFileSync(path.resolve(__dirname, "../annotation_app/static/index.html"), "utf8");
+  assert.match(html, /id="saveNextButton"[^>]*>保存并下一张<kbd class="button-key" aria-hidden="true">E<\/kbd><\/button>/);
+  assert.match(html, /id="saveCarryButton"[^>]*>保存并带入下一张<kbd class="button-key" aria-hidden="true">R<\/kbd><\/button>/);
+  const legend = html.match(/<div class="save-shortcut"[\s\S]*?<\/div>/)[0];
+  for (const [key, action] of [["Q", "上一张"], ["W", "下一张"], ["D", "删除"]]) {
+    assert.match(legend, new RegExp(`<kbd>${key}</kbd>${action}<`), `${key} ${action}`);
+  }
+  assert.match(legend, /<kbd>Ctrl<\/kbd><kbd>S<\/kbd>保存/);
+});

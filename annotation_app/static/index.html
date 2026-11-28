@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>食物图像多属性标注台</title>
-  <link rel="stylesheet" href="/static/styles.css?v=fit-layout-1">
+  <link rel="stylesheet" href="/static/styles.css?v=fit-layout-3">
   <link rel="stylesheet" href="/static/directory-browser.css?v=linux-realtime-stats-2">
 </head>
 <body>
@@ -120,11 +120,11 @@
         </div>
 
         <div class="viewer-footer">
-          <button type="button" class="button button--ghost" id="previousButton" disabled>
+          <button type="button" class="button button--ghost" id="previousButton" title="上一张（Q）" aria-keyshortcuts="Q" disabled>
             <span aria-hidden="true">←</span> 上一张
           </button>
           <button type="button" class="button button--danger button--compact" id="deleteImageButton" title="删除当前图像（D）" aria-keyshortcuts="D" disabled>删除当前图像</button>
-          <button type="button" class="button button--ghost" id="nextButton" disabled>
+          <button type="button" class="button button--ghost" id="nextButton" title="下一张（W）" aria-keyshortcuts="W" disabled>
             下一张 <span aria-hidden="true">→</span>
           </button>
         </div>
@@ -235,12 +235,16 @@
             <span class="schema-version" id="annotationVersionBadge" title="空白数值保存为 null；多选未选时保存为“无”">JSON v1.7</span>
           </div>
           <div class="save-buttons">
-            <button type="button" class="button button--secondary" id="saveButton" title="快捷键 Ctrl / ⌘ + S" disabled>保存</button>
-            <button type="button" class="button button--primary" id="saveNextButton" title="快捷键 E" disabled>
-              保存并下一张 <span aria-hidden="true">→</span>
-            </button>
+            <button type="button" class="button button--secondary" id="saveButton" title="快捷键 Ctrl / ⌘ + S" aria-keyshortcuts="Control+S Meta+S" disabled>保存</button>
+            <button type="button" class="button button--primary" id="saveNextButton" title="快捷键 E" aria-keyshortcuts="E" disabled>保存并下一张<kbd class="button-key" aria-hidden="true">E</kbd></button>
+            <button type="button" class="button button--carry" id="saveCarryButton" title="保存后进入下一张，并把本张的食物名称和菜谱名称带入下一张；下一张已有名称时保留原值。快捷键 R" aria-keyshortcuts="R" disabled>保存并带入下一张<kbd class="button-key" aria-hidden="true">R</kbd></button>
           </div>
-          <div class="save-shortcut"><kbd>E</kbd>保存并下一张<kbd>Ctrl</kbd><kbd>S</kbd>保存<kbd>D</kbd>删除</div>
+          <div class="save-shortcut" title="另有：Ctrl / ⌘ + Enter 保存并下一张，Alt + ← / → 翻页，Esc 恢复适应窗口">
+            <span><kbd>Q</kbd>上一张</span>
+            <span><kbd>W</kbd>下一张</span>
+            <span><kbd>D</kbd>删除</span>
+            <span><kbd>Ctrl</kbd><kbd>S</kbd>保存</span>
+          </div>
         </div>
       </aside>
     </main>
@@ -387,6 +391,6 @@
 
   <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
 
-  <script src="/static/app.js?v=fit-layout-1" defer></script>
+  <script src="/static/app.js?v=fit-layout-3" defer></script>
 </body>
 </html>

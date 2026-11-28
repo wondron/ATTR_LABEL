@@ -133,8 +133,7 @@ select:focus-visible {
 .viewer-header,
 .viewer-header-meta,
 .current-file,
-.viewer-footer,
-.save-buttons {
+.viewer-footer {
   display: flex;
   align-items: center;
 }
@@ -1346,10 +1345,12 @@ h2 {
   background: var(--danger);
 }
 
-/* Rack levels read as one row of oven shelf positions: 无, 0, 1 … 5. */
+/* Rack levels are one row of oven shelf positions (无, 0 … 5) that never
+   wraps: equal columns share the row at any panel width. */
 .choice-grid--compact {
-  display: inline-flex;
-  max-width: 100%;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 0;
   border: 1px solid var(--line-strong);
   border-radius: 8px;
@@ -1357,8 +1358,16 @@ h2 {
   background: var(--surface);
 }
 
+.choice-grid--compact .choice-chip {
+  display: flex;
+  min-width: 0;
+}
+
 .choice-grid--compact .choice-chip span {
-  min-width: 46px;
+  width: 100%;
+  min-width: 0;
+  padding: 0 4px;
+  overflow: hidden;
   border: 0;
   border-left: 1px solid var(--line);
   border-radius: 0;
@@ -1409,49 +1418,92 @@ h2 {
 .save-state--error { color: var(--danger); }
 
 .save-buttons {
+  display: grid;
+  grid-template-columns: minmax(60px, auto) minmax(0, 1fr) minmax(0, 1.25fr);
   gap: 8px;
 }
 
-.save-buttons .button:first-child {
-  flex: 0 0 96px;
+.save-buttons .button {
+  min-width: 0;
+  padding: 0 8px;
+  white-space: nowrap;
 }
 
-.save-buttons .button:last-child {
-  flex: 1;
-}
-
-.save-shortcut {
-  display: none;
-  align-items: center;
-  gap: 4px;
-  margin-top: 8px;
-  color: var(--ink-faint);
+/* A single-key shortcut shown on the button it triggers. */
+.button-key {
+  display: inline-grid;
+  min-width: 17px;
+  height: 17px;
+  place-items: center;
+  margin-left: 6px;
+  padding: 0 3px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font: inherit;
   font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  opacity: 0.72;
+}
+
+.button--primary .button-key {
+  border-color: rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.16);
+  opacity: 1;
+}
+
+/* Save, next, and carry the names: softer than the primary, louder than 保存. */
+.button--carry {
+  border-color: #b7c8f2;
+  color: var(--primary-dark);
+  background: var(--primary-soft);
+}
+
+.button--carry:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: #dde7ff;
+}
+
+/* The remaining shortcuts (E and R are on their buttons) in one row. */
+.save-shortcut {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 16px;
+  margin-top: 9px;
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.save-shortcut span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
 }
 
 .save-shortcut kbd {
   display: inline-grid;
   min-width: 20px;
-  height: 18px;
+  height: 19px;
   place-items: center;
-  margin-left: 6px;
-  padding: 0 4px;
+  padding: 0 5px;
   border: 1px solid var(--line-strong);
   border-bottom-width: 2px;
   border-radius: 4px;
-  color: var(--ink-soft);
+  color: var(--ink);
   background: var(--surface-muted);
   font: inherit;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 650;
-}
-
-.save-shortcut kbd:first-child {
-  margin-left: 0;
+  line-height: 1;
 }
 
 .save-shortcut kbd + kbd {
-  margin-left: 2px;
+  margin-left: -2px;
 }
 
 .annotation-actions .button {
@@ -1460,11 +1512,7 @@ h2 {
 }
 
 /* Tall windows (1080p at 100%): spend the spare height on larger targets. */
-@media (min-width: 981px) and (min-height: 900px) {
-  .save-shortcut {
-    display: flex;
-  }
-
+@media (min-width: 1760px) and (min-height: 940px) {
   #annotationFields {
     gap: 18px;
     padding: 18px 18px 20px;
@@ -1492,10 +1540,6 @@ h2 {
     height: 34px;
     padding: 0 13px;
     font-size: 14px;
-  }
-
-  .choice-grid--compact .choice-chip span {
-    min-width: 52px;
   }
 
   .status-banner {
@@ -2096,10 +2140,6 @@ h2 {
     font-size: 12.5px;
   }
 
-  .choice-grid--compact .choice-chip span {
-    min-width: 42px;
-  }
-
   .annotation-actions {
     padding: 8px 14px 10px;
   }
@@ -2110,10 +2150,30 @@ h2 {
 
   .annotation-actions .button {
     min-height: 34px;
+    font-size: 13px;
+  }
+
+  .save-shortcut {
+    gap: 14px;
+    margin-top: 7px;
+    font-size: 11px;
+    line-height: 18px;
+  }
+
+  .save-shortcut kbd {
+    height: 17px;
+    font-size: 10px;
+  }
+
+  .button-key {
+    min-width: 16px;
+    height: 16px;
+    margin-left: 5px;
+    font-size: 10px;
   }
 }
 
-@media (min-width: 981px) and (max-height: 690px) {
+@media (min-width: 981px) and (max-height: 720px) {
   .app-shell {
     grid-template-rows: 46px minmax(0, 1fr);
   }
@@ -2149,6 +2209,23 @@ h2 {
 
   .annotation-actions .button {
     min-height: 32px;
+  }
+
+  .save-shortcut {
+    gap: 12px;
+    margin-top: 6px;
+    line-height: 17px;
+  }
+
+  /* The status banner above already shows this; keep it for screen readers. */
+  .save-meta {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
   }
 }
 

@@ -38,6 +38,7 @@
     dirty: false,
     editRevision: 0,
     loadingAnnotation: false,
+    annotationLoadFailed: false,
     saving: false,
     deleting: false,
     downloading: false,
@@ -160,6 +161,7 @@
     saveState: byId("saveState"),
     saveButton: byId("saveButton"),
     saveNextButton: byId("saveNextButton"),
+    saveCarryButton: byId("saveCarryButton"),
     statisticsDialog: byId("statisticsDialog"),
     closeStatisticsButton: byId("closeStatisticsButton"),
     refreshStatisticsButton: byId("refreshStatisticsButton"),
@@ -2130,6 +2132,7 @@
     state.editRevision = 0;
     state.imageStateUncertain = false;
     state.loadingAnnotation = true;
+    state.annotationLoadFailed = false;
     state.draft = createEmptyAnnotations(state.config);
 
     clearValidationErrors();
@@ -2173,6 +2176,7 @@
         return;
       }
       const isInvalid = nextImage.annotated || error.status === 422;
+      state.annotationLoadFailed = true;
       state.annotationExists = isInvalid;
       state.annotationInvalid = isInvalid;
       const errorDetail = error.payload && error.payload.detail;
@@ -2546,10 +2550,18 @@
     };
   }
 
-  async function saveAnnotation(moveNext) {
+  async function saveAnnotation(moveNext, options) {
     if (!state.currentImage || state.saving || state.deleting || state.imageStateUncertain || state.loadingAnnotation || state.switchingFolder || state.directoryStale) return false;
+    // “保存并带入下一张”：进入下一张后带入本张的食物名称和菜谱名称。
+    const carryNames = Boolean(moveNext && options && options.carryNames);
     if (!state.dirty && state.annotationExists && !state.annotationInvalid) {
-      if (moveNext) await moveRelative(1);
+      if (moveNext) {
+        const names = carryNames ? carriedNames(state.draft) : null;
+        const index = currentFilteredIndex();
+        const target = index >= 0 ? state.filteredImages[index + 1] : null;
+        await moveRelative(1);
+        if (names && target) applyCarriedNames(names, target.id);
+      }
       return true;
     }
     if (!validateDraft()) {
@@ -2588,7 +2600,8 @@
       state.currentImage.annotation_valid = true;
       const editedWhileSaving = state.editRevision !== editRevisionAtStart;
       const savedDocument = result && (result.document || result.annotation);
-      state.currentImage.annotations = savedDocument && savedDocument.annotations ? savedDocument.annotations : annotations;
+      const savedAnnotations = savedDocument && savedDocument.annotations ? savedDocument.annotations : annotations;
+      state.currentImage.annotations = savedAnnotations;
       if (editedWhileSaving) {
         state.dirty = true;
         state.draftImageIds.add(currentImageKey());
@@ -2601,7 +2614,7 @@
         setSaveState("dirty", "本次保存成功；保存期间的新修改尚未保存");
       } else {
         state.draftImageIds.delete(currentImageKey());
-        setDraft(savedDocument && savedDocument.annotations ? savedDocument.annotations : annotations, false);
+        setDraft(savedAnnotations, false);
         showBanner("success", "未修改", "JSON 已保存，当前没有未保存修改。");
         setAnnotationState("saved", "已标注");
         setSaveState("saved", "JSON 已保存到图像同目录");
@@ -2622,6 +2635,7 @@
         updateControls();
         if (state.filteredImages.some((item) => imageKey(item.id) === imageKey(nextImageId))) {
           await selectImage(nextImageId, { skipPrompt: true });
+          if (carryNames) applyCarriedNames(carriedNames(savedAnnotations), nextImageId);
         }
       }
       if (Object.keys(state.annotationFilters).length && !editedWhileSaving) {
@@ -2651,6 +2665,46 @@
 
   function currentFilteredIndex() {
     return state.filteredImages.findIndex((item) => imageKey(item.id) === currentImageKey());
+  }
+
+  function carriedNames(source) {
+    const values = normaliseAnnotations(source);
+    return { food_name: values.food_name, recipe_name: values.recipe_name };
+  }
+
+  // 只填入下一张仍为默认值（“无”）的名称字段；已有名称保留原值。带入后为未保存草稿。
+  function applyCarriedNames(names, targetId) {
+    if (
+      !state.currentImage
+      || imageKey(state.currentImage.id) !== imageKey(targetId)
+      || state.loadingAnnotation
+      || state.annotationLoadFailed
+      || state.saving
+    ) return;
+    const defaults = createEmptyAnnotations(state.config);
+    const filled = [];
+    const kept = [];
+    for (const [field, input, label] of [
+      ["food_name", elements.foodName, "食物名称"],
+      ["recipe_name", elements.recipeName, "菜谱名称"]
+    ]) {
+      const value = names[field];
+      if (!value || value === defaults[field]) continue;
+      if (state.draft[field] === defaults[field]) {
+        input.value = value;
+        filled.push(label);
+      } else if (state.draft[field] !== value) {
+        kept.push(label);
+      }
+    }
+    if (filled.length) {
+      syncDraftFromForm();
+      markDirty();
+      showBanner("draft", "已带入名称", `已从上一张带入${filled.join("和")}，核对其余属性后保存。`);
+    }
+    if (kept.length) {
+      showToast("保留已有名称", `这张已有${kept.join("和")}，未用上一张的值覆盖。`, "info");
+    }
   }
 
   async function moveRelative(direction, options) {
@@ -2687,9 +2741,12 @@
     const fieldBusy = !hasImage || state.loadingAnnotation || state.deleting || state.switchingFolder;
     const actionBusy = fieldBusy || state.saving || state.directoryStale || state.imageStateUncertain;
     const canSave = state.dirty || (hasImage && !state.annotationExists);
+    const currentIndex = currentFilteredIndex();
+    const hasNextImage = hasImage && currentIndex >= 0 && currentIndex < state.filteredImages.length - 1;
     elements.fieldset.disabled = fieldBusy;
     elements.saveButton.disabled = actionBusy || !canSave;
     elements.saveNextButton.disabled = actionBusy || !canSave;
+    elements.saveCarryButton.disabled = actionBusy || !(canSave || hasNextImage);
     elements.deleteImageButton.disabled = actionBusy || state.downloading;
     elements.deleteImageButton.textContent = state.deleting ? "正在删除…" : "删除当前图像";
     elements.deleteImageButton.setAttribute("aria-busy", String(state.deleting));
@@ -2845,6 +2902,7 @@
     elements.nextButton.addEventListener("click", () => moveRelative(1));
     elements.saveButton.addEventListener("click", () => saveAnnotation(false));
     elements.saveNextButton.addEventListener("click", () => saveAnnotation(true));
+    elements.saveCarryButton.addEventListener("click", () => saveAnnotation(true, { carryNames: true }));
     elements.zoomOut.addEventListener("click", () => changeZoom(1 / 1.2));
     elements.zoomIn.addEventListener("click", () => changeZoom(1.2));
     elements.fitButton.addEventListener("click", fitImage);
@@ -2960,6 +3018,11 @@
         if (key === "e") {
           event.preventDefault();
           saveAnnotation(true);
+          return;
+        }
+        if (key === "r") {
+          event.preventDefault();
+          saveAnnotation(true, { carryNames: true });
           return;
         }
       }
