@@ -1,7 +1,36 @@
 <script setup lang="ts">
-// M0 占位入口；标注台界面从后续里程碑开始实现。
+import { onMounted } from 'vue'
+import { useShortcuts } from '@/composables/useShortcuts'
+import { useWorkspaceStore } from '@/stores/workspace'
+import AnnotationFilterDialog from './components/AnnotationFilterDialog.vue'
+import AnnotationPanel from './components/AnnotationPanel.vue'
+import DirectoryDialog from './components/DirectoryDialog.vue'
+import ImageSidebar from './components/ImageSidebar.vue'
+import StatisticsDialog from './components/StatisticsDialog.vue'
+import ToastRegion from './components/ToastRegion.vue'
+import TopBar from './components/TopBar.vue'
+import ViewerPanel from './components/ViewerPanel.vue'
+
+const workspace = useWorkspaceStore()
+useShortcuts()
+
+onMounted(() => {
+  void workspace.initialise()
+})
 </script>
 
 <template>
-  <p>食物图像多属性标注台</p>
+  <a class="skip-link" href="#annotationForm">跳到标注表单</a>
+  <div class="app-shell">
+    <TopBar />
+    <main class="workspace">
+      <ImageSidebar />
+      <ViewerPanel />
+      <AnnotationPanel />
+    </main>
+  </div>
+  <AnnotationFilterDialog />
+  <StatisticsDialog />
+  <DirectoryDialog />
+  <ToastRegion />
 </template>

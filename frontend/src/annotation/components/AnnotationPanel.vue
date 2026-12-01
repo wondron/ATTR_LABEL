@@ -1,0 +1,56 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { annotationVersionBadge } from '@/domain/fields'
+import { useEditorStore } from '@/stores/editor'
+import { useGuardsStore } from '@/stores/guards'
+import { useSessionStore } from '@/stores/session'
+import AnnotationForm from './AnnotationForm.vue'
+
+const editor = useEditorStore()
+const guards = useGuardsStore()
+const session = useSessionStore()
+
+const bannerClass = computed(() => {
+  const type = editor.bannerType
+  return type && type !== 'info' ? `status-banner status-banner--${type}` : 'status-banner'
+})
+
+const saveStateClass = computed(() => {
+  const mode = editor.saveStateMode
+  return mode ? `save-state save-state--${mode}` : 'save-state'
+})
+
+const versionText = computed(() => annotationVersionBadge(session.config?.annotation_version))
+</script>
+
+<template>
+  <aside class="annotation-panel" aria-label="属性标注">
+    <div id="statusBanner" role="status" aria-live="polite" :class="bannerClass">
+      <span class="status-banner-icon" aria-hidden="true"></span>
+      <div>
+        <strong id="statusBannerTitle">{{ editor.bannerTitle }}</strong>
+        <p id="statusBannerText">{{ editor.bannerText }}</p>
+      </div>
+    </div>
+
+    <AnnotationForm />
+
+    <div class="annotation-actions">
+      <div class="save-meta">
+        <div :class="saveStateClass" id="saveState" aria-live="polite">{{ editor.saveStateText }}</div>
+        <span class="schema-version" id="annotationVersionBadge" title="空白数值保存为 null；多选未选时保存为“无”">{{ versionText }}</span>
+      </div>
+      <div class="save-buttons">
+        <button type="button" class="button button--secondary" id="saveButton" title="快捷键 Ctrl / ⌘ + S" aria-keyshortcuts="Control+S Meta+S" :disabled="guards.saveDisabled">保存</button>
+        <button type="button" class="button button--primary" id="saveNextButton" title="快捷键 E" aria-keyshortcuts="E" :disabled="guards.saveNextDisabled">保存并下一张<kbd class="button-key" aria-hidden="true">E</kbd></button>
+        <button type="button" class="button button--carry" id="saveCarryButton" title="保存后进入下一张，并把本张的食物名称和菜谱名称带入下一张；下一张已有名称时保留原值。快捷键 R" aria-keyshortcuts="R" :disabled="guards.saveCarryDisabled">保存并带入下一张<kbd class="button-key" aria-hidden="true">R</kbd></button>
+      </div>
+      <div class="save-shortcut" title="另有：Ctrl / ⌘ + Enter 保存并下一张，Alt + ← / → 翻页，Esc 恢复适应窗口">
+        <span><kbd>Q</kbd>上一张</span>
+        <span><kbd>W</kbd>下一张</span>
+        <span><kbd>D</kbd>删除</span>
+        <span><kbd>Ctrl</kbd><kbd>S</kbd>保存</span>
+      </div>
+    </div>
+  </aside>
+</template>

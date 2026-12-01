@@ -1,0 +1,78 @@
+<script setup lang="ts">
+import { useGuardsStore } from '@/stores/guards'
+import { useImagesStore } from '@/stores/images'
+import { useSessionStore } from '@/stores/session'
+
+const session = useSessionStore()
+const images = useImagesStore()
+const guards = useGuardsStore()
+</script>
+
+<template>
+  <header class="topbar">
+    <div class="brand" aria-label="食物图像多属性标注台">
+      <span class="brand-mark" aria-hidden="true"><span></span></span>
+      <span class="brand-copy">
+        <strong>多属性标注台</strong>
+        <small id="rootPath" :title="session.rootPathTitle">{{ session.rootPathText }}</small>
+      </span>
+    </div>
+
+    <div class="topbar-stats" aria-label="标注统计">
+      <span class="stat-pill"><b id="totalCount">{{ images.counts.total }}</b><small>全部</small></span>
+      <span class="stat-pill stat-pill--success"><b id="labeledCount">{{ images.counts.labeled }}</b><small>已标注</small></span>
+      <span class="stat-pill stat-pill--warning"><b id="unlabeledCount">{{ images.counts.unlabeled }}</b><small>未标注</small></span>
+      <span class="stat-pill stat-pill--danger" id="invalidStat" :hidden="images.invalidStatHidden"><b id="invalidCount">{{ images.counts.invalid }}</b><small>异常</small></span>
+    </div>
+
+    <div class="topbar-actions">
+      <a class="button button--secondary button--compact shooting-plan-link" href="/shooting-plan" target="_blank" rel="noopener" title="在新标签页生成拍摄计划">拍摄计划 <span aria-hidden="true">↗</span><span class="sr-only">（在新标签页打开）</span></a>
+      <button
+        type="button"
+        class="button button--secondary button--compact statistics-button"
+        id="openStatisticsButton"
+        aria-haspopup="dialog"
+        aria-controls="statisticsDialog"
+        :aria-busy="guards.statisticsBusy ? 'true' : 'false'"
+        :title="guards.statisticsTitle"
+        :disabled="guards.statisticsDisabled"
+      >
+        <span class="statistics-button-icon" aria-hidden="true"></span>
+        <span>属性统计</span>
+      </button>
+      <button
+        type="button"
+        class="button button--secondary button--compact download-button"
+        id="downloadAnnotatedButton"
+        :aria-busy="false"
+        title="下载当前文件夹已保存的有效标注及原图"
+        :disabled="guards.downloadDisabled"
+      >
+        下载已标注数据
+      </button>
+      <button
+        type="button"
+        class="button button--subtle button--compact folder-picker-button"
+        id="chooseDataDirButton"
+        aria-describedby="rootPath folderSwitchStatus"
+        aria-busy="false"
+        title="浏览 Linux 服务器上的标注数据目录"
+        :disabled="guards.chooseDataDirDisabled"
+      >
+        <span id="chooseDataDirButtonText">切换文件夹</span>
+      </button>
+      <span class="sr-only" id="folderSwitchStatus" role="status" aria-live="polite"></span>
+      <span
+        class="service-status"
+        id="serviceStatus"
+        role="status"
+        :class="{
+          'service-status--online': session.serviceMode === 'online',
+          'service-status--offline': session.serviceMode === 'offline',
+        }"
+      >
+        <i aria-hidden="true"></i><span>{{ session.serviceText }}</span>
+      </span>
+    </div>
+  </header>
+</template>
