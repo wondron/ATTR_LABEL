@@ -8,8 +8,8 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from annotation_app.config import DEFAULT_DATA_DIR
-from annotation_app.repository import (
+from backend.core.constants import DEFAULT_DATA_DIR
+from backend.repositories.annotation_repository import (
     AnnotationRepository,
     InvalidAnnotationFileError,
     RepositoryError,

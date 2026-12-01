@@ -17,14 +17,15 @@ if str(PACKAGE_ROOT) not in sys.path:
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from annotation_app.config import MAX_DOWNLOAD_BYTES, MAX_DOWNLOAD_IMAGES
-from annotation_app.image_download import (
+from backend.core.constants import MAX_DOWNLOAD_BYTES, MAX_DOWNLOAD_IMAGES
+from backend.services.image_download import (
     SKIP_LIST_NAME,
     create_download_archive,
     resolve_download_selection,
 )
-from annotation_app.main import TemporaryZipResponse, create_app
-from annotation_app.repository import AnnotationRepository
+from backend import create_app
+from backend.api.errors import TemporaryZipResponse
+from backend.repositories.annotation_repository import AnnotationRepository
 
 
 DOWNLOAD_HEADER = {"X-Requested-With": "annotation-ui"}
@@ -136,7 +137,7 @@ class ImageDownloadTests(unittest.TestCase):
             return result
 
         with self.client() as client, patch(
-            "annotation_app.main.create_download_archive", side_effect=capture
+            "backend.api.download.create_download_archive", side_effect=capture
         ):
             response = self.download(client, list(names))
         self.assertEqual(response.status_code, 200, response.text)
@@ -203,7 +204,7 @@ class ImageDownloadTests(unittest.TestCase):
 
         illegal_ids = ("../a.jpg", "/a.jpg", "C:/a.jpg")
         with self.client() as client, patch(
-            "annotation_app.image_download.TemporaryDirectory", side_effect=temporary
+            "backend.services.image_download.TemporaryDirectory", side_effect=temporary
         ):
             for image_id in illegal_ids:
                 with self.subTest(image_id=image_id):
@@ -240,7 +241,7 @@ class ImageDownloadTests(unittest.TestCase):
         make_image(self.root / "a.jpg")
         make_image(self.root / "b.jpg")
         with self.client() as client, patch(
-            "annotation_app.main.MAX_DOWNLOAD_BYTES", 1
+            "backend.api.download.MAX_DOWNLOAD_BYTES", 1
         ):
             response = self.download(client, ["a.jpg", "b.jpg"])
         self.assertEqual(response.status_code, 413)
@@ -291,7 +292,7 @@ class ImageDownloadTests(unittest.TestCase):
             return result
 
         with self.client() as client, patch(
-            "annotation_app.image_download.TemporaryDirectory", side_effect=temporary
+            "backend.services.image_download.TemporaryDirectory", side_effect=temporary
         ), patch.object(ZipFile, "write", changed_write):
             response = self.download(client, ["变化.jpg"])
         self.assertEqual(response.status_code, 409, response.text)

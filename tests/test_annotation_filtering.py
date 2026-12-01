@@ -9,10 +9,10 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from annotation_app.config import MISSING_REVISION
-from annotation_app.main import create_app
-from annotation_app.models import AnnotationValues
-from annotation_app.repository import AnnotationRepository
+from backend.core.constants import MISSING_REVISION
+from backend import create_app
+from backend.schemas.annotations import AnnotationValues
+from backend.repositories.annotation_repository import AnnotationRepository
 
 
 class AnnotationFilteringTests(unittest.TestCase):

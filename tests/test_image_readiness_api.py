@@ -10,10 +10,11 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from annotation_app.main import ImageSnapshotResponse, create_app
-from annotation_app.repository import AnnotationRepository
-from annotation_app.watcher import DirectorySyncService
-import annotation_app.main as main
+from backend import create_app
+from backend.api.errors import ImageSnapshotResponse
+from backend.repositories.annotation_repository import AnnotationRepository
+from backend.services.watcher import DirectorySyncService
+import backend.api.images as main
 
 
 def jpeg_bytes(color: str = "red") -> bytes:

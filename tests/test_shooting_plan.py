@@ -11,12 +11,12 @@ PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 if str(PACKAGE_ROOT) not in sys.path:
     sys.path.insert(0, str(PACKAGE_ROOT))
 
-from annotation_app.shooting_plan import (
+from backend.schemas.shooting_plan import (
     MAX_AVAILABLE_PER_FOOD,
     MAX_FOOD_NAME_LENGTH,
     ShootingPlanRequest,
-    build_shooting_plan,
 )
+from backend.services.shooting_plan import build_shooting_plan
 
 
 class ShootingPlanTests(unittest.TestCase):
@@ -163,10 +163,10 @@ class ShootingPlanTests(unittest.TestCase):
     def test_capacity_errors_precede_expensive_work(self) -> None:
         with self.assertRaisesRegex(ValueError, "全量张数不能超过"):
             self.request(photos_per_case=MAX_AVAILABLE_PER_FOOD)
-        with patch("annotation_app.shooting_plan.MAX_PLAN_ROWS", 10):
+        with patch("backend.services.shooting_plan.MAX_PLAN_ROWS", 10):
             with self.assertRaisesRegex(ValueError, "超过 10 行"):
                 build_shooting_plan(self.request())
-        with patch("annotation_app.shooting_plan.MAX_SAMPLE_DRAWS", 10):
+        with patch("backend.services.shooting_plan.MAX_SAMPLE_DRAWS", 10):
             with self.assertRaisesRegex(ValueError, "随机抽样需要处理"):
                 build_shooting_plan(self.request(target_per_food=7))
 

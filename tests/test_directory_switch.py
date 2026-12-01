@@ -15,8 +15,9 @@ from PIL import Image
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from annotation_app.config import MISSING_REVISION
-from annotation_app.main import CLIENT_SESSION_COOKIE, create_app
+from backend.core.constants import MISSING_REVISION
+from backend import create_app
+from backend.api.session import CLIENT_SESSION_COOKIE
 from frontend_build_fixture import (
     MISSING_FRONTEND_HINT,
     write_fake_frontend_build,

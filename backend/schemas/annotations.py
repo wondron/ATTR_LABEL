@@ -1,4 +1,4 @@
-"""FastAPI 请求模型与标注数据模型。"""
+"""标注请求与文档模型。"""
 
 from __future__ import annotations
 
@@ -6,8 +6,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from .config import ANNOTATION_VERSION, MAX_DOWNLOAD_IMAGES
-from .parsers import normalize_annotations
+from backend.core.constants import ANNOTATION_VERSION
+from backend.services.parsers import normalize_annotations
 
 
 class AnnotationValues(BaseModel):
@@ -34,7 +34,6 @@ class AnnotationValues(BaseModel):
             raise ValueError("annotations 必须是 JSON 对象。")
         return normalize_annotations(value)
 
-
 class AnnotationDocument(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
@@ -44,40 +43,6 @@ class AnnotationDocument(BaseModel):
     annotation_version: str = ANNOTATION_VERSION
     updated_at: str
     annotations: AnnotationValues
-
-
-class StatisticsScopeRequest(BaseModel):
-    """按浏览器筛选结果中的图片 ID 汇总已保存标注。"""
-
-    model_config = ConfigDict(extra="forbid")
-
-    image_ids: list[str]
-
-
-class DownloadImagesRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    image_ids: list[str] = Field(min_length=1, max_length=MAX_DOWNLOAD_IMAGES)
-
-
-class SelectDataDirectoryRequest(BaseModel):
-    """浏览器提交的服务器端标注数据目录。"""
-
-    model_config = ConfigDict(extra="forbid")
-
-    path: str = Field(min_length=1, max_length=4096)
-    directory_generation: int = Field(ge=0)
-
-    @field_validator("path")
-    @classmethod
-    def validate_path(cls, value: str) -> str:
-        value = value.strip()
-        if not value:
-            raise ValueError("path 不能为空。")
-        if any(ord(character) < 32 for character in value):
-            raise ValueError("path 包含非法控制字符。")
-        return value
-
 
 class SaveAnnotationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")

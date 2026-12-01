@@ -6,7 +6,7 @@ export default defineConfig(({ command }) => ({
   plugins: [vue()],
   base: command === 'build' ? '/static/' : '/',
   build: {
-    outDir: '../annotation_app/static',
+    outDir: '../backend/static',
     emptyOutDir: true,
     rollupOptions: {
       input: { index: 'index.html', 'shooting-plan': 'shooting-plan.html' },

@@ -15,8 +15,9 @@ PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 if str(PACKAGE_ROOT) not in sys.path:
     sys.path.insert(0, str(PACKAGE_ROOT))
 
-from annotation_app.main import CLIENT_SESSION_COOKIE, create_app
-from annotation_app.watcher import DirectorySyncService
+from backend import create_app
+from backend.api.session import CLIENT_SESSION_COOKIE
+from backend.services.watcher import DirectorySyncService
 
 
 class HealthApiTests(unittest.TestCase):
@@ -127,7 +128,7 @@ class HealthApiTests(unittest.TestCase):
                         return False
                     return original_access(path, mode)
 
-                with patch("annotation_app.main.os.access", side_effect=deny_write):
+                with patch("backend.api.health.os.access", side_effect=deny_write):
                     response = client.get("/api/v1/health")
 
         self.assertEqual(response.status_code, 503)

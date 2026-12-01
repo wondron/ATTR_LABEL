@@ -10,7 +10,7 @@ from collections.abc import Iterable, Mapping
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from .config import ACCESSORY_TYPES, CONTAINER_TYPES, DEVICE_MODELS, RACK_LEVELS
+from backend.core.constants import ACCESSORY_TYPES, CONTAINER_TYPES, DEVICE_MODELS, RACK_LEVELS
 
 
 TSV_FIELDS = (

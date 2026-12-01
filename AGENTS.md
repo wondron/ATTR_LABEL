@@ -5,7 +5,7 @@
 1. 用 **Vue 3 + TypeScript** 重写前端。用户可见的行为、文案、快捷键和外观与旧版保持一致。
 2. 新增**下载图像**：下载当前图像，或在列表中多选后打包下载。
 
-后端（FastAPI，`annotation_app/`）保留，只做文档列出的改动。
+后端（FastAPI，`backend/`）保留，只做文档列出的改动。官方入口为仓库根下的 `python -m backend`。
 
 ## 文档
 
@@ -22,7 +22,7 @@
 1. 按里程碑顺序做，一次只做一个。做完更新下方进度表，单独提交，提交信息以 `M<编号>:` 开头。不要 push，不要改 git 远程配置。
 2. 不修改 `../ATTR_LABEL`。M0 把旧前端移到 `legacy/`，只作参考，M8 才删除。
 3. 后端只做 01 文档「后端改动清单」和 05 文档列出的改动。现有 Python 测试必须一直通过；只有清单点名的、依赖旧前端文件的断言可以改写。
-4. 前端构建产物不进 git：`annotation_app/static/` 在 M0 加入 `.gitignore`，其中任何文件都不要提交。Python 测试不依赖构建产物（用临时目录模拟）。日常启动与部署都使用 `cd frontend && npm run dev`，由一条命令同时拉起 Vite（5173）和 FastAPI（默认 127.0.0.1:8577）；详见 01 文档第 6 节。可选的静态构建仍可用 `./build_frontend.sh`，产物不要提交。
+4. 前端构建产物不进 git：`backend/static/` 已加入 `.gitignore`，其中任何文件都不要提交。Python 测试不依赖构建产物（用临时目录模拟）。日常启动与部署都使用 `cd frontend && npm run dev`，由一条命令同时拉起 Vite（5173）和 FastAPI（默认 127.0.0.1:8577）；详见 01 文档第 6 节。可选的静态构建仍可用 `./build_frontend.sh`，产物不要提交。
 5. 文案逐字沿用旧代码（`legacy/static/` 下的 `.js` 和 `.html`）；新功能文案用 05 文档给出的原文。保留旧 `index.html` 里的元素 id 和 class 名。
 6. 文档与旧代码行为不一致时，以旧代码为准。文档没覆盖、又影响用户可见行为的取舍，选最保守的做法，并记到 `docs/rewrite/DECISIONS.md`（没有就新建；每条写日期、里程碑、决定、理由）。
 7. 01 文档之外的新运行时依赖，先在 DECISIONS.md 写明理由再加。
@@ -42,7 +42,7 @@ npm run dev           # 同时启动 Vite（http://127.0.0.1:5173）和 FastAPI�
 npm run test          # Vitest
 npm run type-check    # vue-tsc
 npm run lint
-npm run build         # 输出到 ../annotation_app/static/（不进 git）；日常标注不必先构建
+npm run build         # 输出到 ../backend/static/（不进 git）；日常标注不必先构建
 
 # 启动 / 部署
 # Python 默认使用当前环境。可在 config/config.yaml 中写配置，或设置 LABEL_DATA_DIR 后：

@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const repoRoot = resolve(fileURLToPath(new URL('.', import.meta.url)), '../..')
-const outputDir = resolve(repoRoot, 'annotation_app/static')
+const outputDir = resolve(repoRoot, 'backend/static')
 const outputFile = resolve(outputDir, '.build-info')
 
 function git(args) {

@@ -21,7 +21,7 @@
 | D1 | 保留 Python 后端 | 文件监听、原子写入、修订冲突、目录代际、图片完整性校验都有测试覆盖；换成 Node 没有收益，只有回归风险 |
 | D2 | Vue 3（`<script setup lang="ts">`，Composition API）+ Vite + Pinia；TypeScript `strict: true`；禁止 `any` | 任务要求；Pinia 承载跨组件的会话、列表和编辑状态 |
 | D3 | 两个 Vite 入口（多页）：`index.html` 标注台、`shooting-plan.html` 拍摄计划；不用 vue-router | 后端 `/` 和 `/shooting-plan` 两个路由保持不变 |
-| D4 | 构建产物输出到 `annotation_app/static/`，**不进 git**（加入 `.gitignore`）。日常启动不依赖这次构建：`cd frontend && npm run dev` 由 Vite 提供页面。若仍需静态产物，可运行 `./build_frontend.sh` 或 `cd frontend && npm run build` | 仓库只放源码；可选产物在需要时生成。服务器或开发机都需要 Node 才能跑 `npm run dev`；装不了 Node 时的静态复制办法见第 6 节 |
+| D4 | 构建产物输出到 `backend/static/`，**不进 git**（加入 `.gitignore`）。日常启动不依赖这次构建：`cd frontend && npm run dev` 由 Vite 提供页面。若仍需静态产物，可运行 `./build_frontend.sh` 或 `cd frontend && npm run build` | 仓库只放源码；可选产物在需要时生成。服务器或开发机都需要 Node 才能跑 `npm run dev`；装不了 Node 时的静态复制办法见第 6 节 |
 | D5 | 带内容哈希的资源长期缓存，HTML 不缓存 | 取代旧版的 `?v=` 参数；升级后不必再按 Ctrl+F5 |
 | D6 | 沿用旧版 DOM 结构、元素 id 和 class 名；旧 CSS 原样移植为全局样式 | 外观天然一致；旧测试按 id 取元素，移植成本低 |
 | D7 | 不用组件库；确认框继续用 `window.confirm` | 与旧版一致，测试中容易替换 |
@@ -36,8 +36,9 @@
 ATTR_LABEL_VUE/
 ├── AGENTS.md  CLAUDE.md
 ├── build_frontend.sh              # 可选静态构建（M0 新增）；日常启动用 npm run dev
-├── annotation_app/                 # FastAPI 后端（保留）
-│   ├── main.py  export.py  image_download.py(M6 新增) ...
+├── backend/                        # FastAPI 后端（Python 包；官方入口 python -m backend）
+│   ├── __init__.py  __main__.py  app.py  server.py
+│   ├── core/  api/  schemas/  repositories/  services/
 │   └── static/                     # Vite 构建产物，不进 git，由 build_frontend.sh 生成
 │       ├── index.html
 │       ├── shooting-plan.html
@@ -158,7 +159,7 @@ export default defineConfig(({ command }) => ({
   plugins: [vue()],
   base: command === "build" ? "/static/" : "/",
   build: {
-    outDir: "../annotation_app/static",
+    outDir: "../backend/static",
     emptyOutDir: true,
     rollupOptions: {
       input: { index: "index.html", "shooting-plan": "shooting-plan.html" },
@@ -172,9 +173,9 @@ export default defineConfig(({ command }) => ({
 }));
 ```
 
-- 开发与日常启动：在 `frontend/` 下执行 `npm run dev`（仓库根目录则为 `cd frontend && npm run dev`）。该命令同时启动 Vite（`http://127.0.0.1:5173`）和 `run_annotation_ui.py`（默认 `127.0.0.1:8577`），浏览器打开 5173。现有 `/api` 代理保持指向 `http://127.0.0.1:8577`。会话 cookie 由经代理的第一个 `/api/v1/*` 请求创建，SSE 也经代理透传。开发时拍摄计划页地址为 `/shooting-plan.html`；若使用静态构建，则仍由后端在 `/shooting-plan` 提供，页面中的链接保持 `/shooting-plan`。启动脚本读取 `config/config.yaml`（可用非空 `ENV_FILE` 另指定一份 YAML；该文件必须存在且可读，否则以退出码 2 报错且不回退）。未找到 `config/config.yaml` 时使用代码缺省。`config/config.example.yaml` 只作模板，运行时不读。数据目录为 `LABEL_DATA_DIR`（默认 `10-temp_label`），也可用 `npm run dev -- /数据目录` 覆盖；Python 默认使用当前环境（Windows 用 PATH 中的 `python`，其他系统用 `python3`），可用 `PYTHON_BIN` 覆盖。`CONDA_BASE_DIR`/`CONDA_ENV_NAME` 仅在显式配置时才用于解析，不是启动前提。
-- 构建产物不进 git：`.gitignore` 增加 `annotation_app/static/`、`frontend/node_modules/`、`sample-data/`。Python 测试不依赖构建产物（第 7 节 B2）。
-- 构建标记：`frontend/package.json` 的 `postbuild` 运行 `frontend/scripts/write-build-info.mjs`，把 `git rev-parse HEAD:frontend` 的结果写入 `annotation_app/static/.build-info`。这个值是 `frontend/` 在当前提交中的 tree 哈希，只由内容决定。`frontend/` 有未提交改动时在末尾加 `-dirty`；取不到 git 信息时写 `unknown`。
+- 开发与日常启动：在 `frontend/` 下执行 `npm run dev`（仓库根目录则为 `cd frontend && npm run dev`）。该命令同时启动 Vite（`http://127.0.0.1:5173`）和 `python -m backend`（默认 `127.0.0.1:8577`），浏览器打开 5173。现有 `/api` 代理保持指向 `http://127.0.0.1:8577`。会话 cookie 由经代理的第一个 `/api/v1/*` 请求创建，SSE 也经代理透传。开发时拍摄计划页地址为 `/shooting-plan.html`；若使用静态构建，则仍由后端在 `/shooting-plan` 提供，页面中的链接保持 `/shooting-plan`。启动脚本读取 `config/config.yaml`（可用非空 `ENV_FILE` 另指定一份 YAML；该文件必须存在且可读，否则以退出码 2 报错且不回退）。未找到 `config/config.yaml` 时使用代码缺省。`config/config.example.yaml` 只作模板，运行时不读。数据目录为 `LABEL_DATA_DIR`（默认 `10-temp_label`），也可用 `npm run dev -- /数据目录` 覆盖；Python 默认使用当前环境（Windows 用 PATH 中的 `python`，其他系统用 `python3`），可用 `PYTHON_BIN` 覆盖。`CONDA_BASE_DIR`/`CONDA_ENV_NAME` 仅在显式配置时才用于解析，不是启动前提。
+- 构建产物不进 git：`.gitignore` 含 `backend/static/`、`frontend/node_modules/`、`sample-data/`。Python 测试不依赖构建产物（第 7 节 B2）。
+- 构建标记：`frontend/package.json` 的 `postbuild` 运行 `frontend/scripts/write-build-info.mjs`，把 `git rev-parse HEAD:frontend` 的结果写入 `backend/static/.build-info`。这个值是 `frontend/` 在当前提交中的 tree 哈希，只由内容决定。`frontend/` 有未提交改动时在末尾加 `-dirty`；取不到 git 信息时写 `unknown`。
 - 部署与再次启动：在仓库根目录准备好 `config/config.yaml`（从 `config/config.example.yaml` 复制，不要提交）和 Node/Python 依赖后，执行 `cd frontend && npm run dev`。已删除 `start.sh`、`restart.sh` 及其 nohup/pid/健康检查流程；不要再运行这两份脚本。`npm run dev` 在前台运行，Ctrl+C 同时结束前后端。若 SSH 断开后仍需保持进程，请自行用 tmux、systemd 等托管同一条命令。
 
 `build_frontend.sh`（放在仓库根目录；LF 换行，`#!/usr/bin/env bash`，`set -euo pipefail`；与 `npm run dev` 相同：非空 `ENV_FILE`，否则 `config/config.yaml`，都没有则用代码缺省；不再读取 `.env`）仍可用于生成静态产物，但不是日常启动的必要步骤：
@@ -183,16 +184,16 @@ export default defineConfig(({ command }) => ({
 2. 找不到 Node，或主版本低于 22 时，报错退出并提示下面的安装方法。
 3. 在 `frontend/` 中运行 `npm ci`、`npm run build`。
 
-`scripts/check_frontend_build.sh` 仍保留在仓库中，只打印警告、始终以 0 退出，但日常的 `npm run dev` 不再调用它（页面由 Vite 提供，不依赖 `annotation_app/static/` 是否已构建）：
+`scripts/check_frontend_build.sh` 仍保留在仓库中，只打印警告、始终以 0 退出，但日常的 `npm run dev` 不再调用它（页面由 Vite 提供，不依赖 `backend/static/` 是否已构建）：
 
-- `annotation_app/static/index.html` 不存在 → 警告“前端尚未构建，页面将无法打开。请运行 ./build_frontend.sh”。
+- `backend/static/index.html` 不存在 → 警告“前端尚未构建，页面将无法打开。请运行 ./build_frontend.sh”。
 - `.build-info` 与 `git rev-parse HEAD:frontend` 不一致 → 警告“前端构建与当前代码不一致，请运行 ./build_frontend.sh 后再重启”。不在 git 仓库中时跳过这项比较。
 
 服务器上的 Node：
 
 - 推荐装进现有 Conda 环境，不需要 root：`conda install -n <环境名> -c conda-forge "nodejs>=22"`。也可以用系统包或 nvm 安装，再在 `config/config.yaml` 或进程环境中设置 `NODE_BIN_DIR`。模板 `config/config.example.yaml` 含带注释的可选项 `# NODE_BIN_DIR:`。
 - npm 官方源访问慢或不通时，可在 `config/config.yaml` 或进程环境中加一行 `npm_config_registry: https://registry.npmmirror.com`。`./build_frontend.sh` 与 `npm run dev` 使用相同的 YAML 加载规则，会导出已加载文件中的变量（非空进程环境变量优先，空字符串视为未设置）。
-- 服务器无法安装 Node 时：在开发机检出同一提交，运行 `cd frontend && npm ci && npm run build`，再把整个 `annotation_app/static/` 复制到服务器的同一位置（如 `rsync -a --delete`）。`.build-info` 只由 `frontend/` 的内容决定，同一提交下与服务器一致，不会误报。
+- 服务器无法安装 Node 时：在开发机检出同一提交，运行 `cd frontend && npm ci && npm run build`，再把整个 `backend/static/` 复制到服务器的同一位置（如 `rsync -a --delete`）。`.build-info` 只由 `frontend/` 的内容决定，同一提交下与服务器一致，不会误报。
 
 ## 7. 后端改动清单（只有这些）
 
@@ -210,7 +211,7 @@ B2 需要改写的测试：
 
 | 测试 | 现在检查 | 改为 |
 | --- | --- | --- |
-| `test_package_integrity.py::test_runtime_files_and_dependencies_are_complete` | `static/app.js`、`styles.css`、`directory-browser.css` 存在 | 不再要求 `annotation_app/static/` 下的任何文件；要求 `frontend/package.json`、`frontend/package-lock.json`、`frontend/index.html`、`frontend/shooting-plan.html`、`build_frontend.sh`、`scripts/check_frontend_build.sh` 存在，且 `.gitignore` 含 `annotation_app/static/` |
+| `test_package_integrity.py::test_runtime_files_and_dependencies_are_complete` | `static/app.js`、`styles.css`、`directory-browser.css` 存在 | 不再要求 `annotation_app/static/` 下的任何文件；要求 `frontend/package.json`、`frontend/package-lock.json`、`frontend/index.html`、`frontend/shooting-plan.html`、`build_frontend.sh`、`scripts/check_frontend_build.sh` 存在，且 `.gitignore` 含 `backend/static/` |
 | `test_annotation_parsing.py::test_small_frying_basket_uses_correct_spelling_only` | `app.js` 中含“小炸篮” | `frontend/src/domain/fields.ts` 中含“小炸篮” |
 | `test_directory_switch.py::test_frontend_contains_server_path_dialog` | HTML 中的元素 id、`app.js` 中的请求代码、`?v=` 脚本标签 | 用“假构建”夹具（见表后说明）创建 app：`/` 返回夹具中的 `index.html`，缓存头为 `no-store, max-age=0`；请求其中引用的 `/static/assets/…js` 得到 200 和 immutable 缓存头。元素 id 与请求格式的断言移到 Vitest，在 M5 验收 |
 | `test_directory_switch.py::test_frontend_contains_clickable_server_directory_browser` | 同上 | 同上（两处可共用一个测试辅助函数） |

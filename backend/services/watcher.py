@@ -25,7 +25,7 @@ from typing import Any
 
 from PIL import Image
 
-from .config import IMAGE_SUFFIXES
+from backend.core.constants import IMAGE_SUFFIXES
 
 try:  # The polling fallback deliberately keeps the application usable.
     from watchdog.events import FileSystemEventHandler

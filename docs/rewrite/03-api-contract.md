@@ -1,6 +1,6 @@
 # 03 接口契约
 
-依据 `annotation_app/main.py`（提交 `59d94b8`）整理。前端类型放在 `frontend/src/api/types.ts`，与本文一致。M6 新增的接口见第 6 节。
+依据 `annotation_app/main.py`（提交 `59d94b8`）整理。前端类型放在 `frontend/src/api/types.ts`，与本文一致。M6 新增的接口见第 6 节。现行实现位于 `backend/app.py`（应用工厂）以及 `backend/api/` 下的路由模块，HTTP 路径与错误码仍以本文为准。
 
 ## 1. 通用规则
 

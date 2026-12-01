@@ -3,8 +3,8 @@
 set -uo pipefail
 
 PROJECT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-INDEX_FILE="${PROJECT_DIR}/annotation_app/static/index.html"
-BUILD_INFO="${PROJECT_DIR}/annotation_app/static/.build-info"
+INDEX_FILE="${PROJECT_DIR}/backend/static/index.html"
+BUILD_INFO="${PROJECT_DIR}/backend/static/.build-info"
 
 if [[ ! -f "${INDEX_FILE}" ]]; then
   echo "前端尚未构建，页面将无法打开。请运行 ./build_frontend.sh" >&2

@@ -7,14 +7,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_STORED, ZipFile
 
-from .export import ExportArchive
-from .repository import (
+from backend.services.export import ExportArchive
+from backend.repositories.annotation_repository import (
     AnnotationRepository,
     ImageNotFoundError,
     InvalidImageIdError,
     RepositoryError,
 )
-from .watcher import DirectorySyncService
+from backend.services.watcher import DirectorySyncService
 
 
 SKIP_MISSING = "已删除或不存在"

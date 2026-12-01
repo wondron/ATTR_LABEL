@@ -6,6 +6,6 @@ annotation.pid
 .env
 config/config.yaml
 .nfs*
-annotation_app/static/
+backend/static/
 frontend/node_modules/
 sample-data/

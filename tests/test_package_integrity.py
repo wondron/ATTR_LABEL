@@ -8,7 +8,7 @@ PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 if str(PACKAGE_ROOT) not in sys.path:
     sys.path.insert(0, str(PACKAGE_ROOT))
 
-from annotation_app.config import DEFAULT_DATA_DIR
+from backend.core.constants import DEFAULT_DATA_DIR
 
 
 class LinuxPackageIntegrityTests(unittest.TestCase):
@@ -16,11 +16,13 @@ class LinuxPackageIntegrityTests(unittest.TestCase):
         required_files = (
             "config/config.example.yaml",
             "frontend/scripts/dev.mjs",
-            "run_annotation_ui.py",
             "verify_package.py",
-            "annotation_app/main.py",
-            "annotation_app/statistics.py",
-            "annotation_app/watcher.py",
+            "backend/__main__.py",
+            "backend/app.py",
+            "backend/core/constants.py",
+            "backend/core/runtime_config.py",
+            "backend/services/statistics.py",
+            "backend/services/watcher.py",
             "frontend/package.json",
             "frontend/package-lock.json",
             "frontend/index.html",
@@ -34,7 +36,7 @@ class LinuxPackageIntegrityTests(unittest.TestCase):
         self.assertFalse((PACKAGE_ROOT / "restart.sh").exists())
         self.assertFalse((PACKAGE_ROOT / ".env.example").exists())
         gitignore = (PACKAGE_ROOT / ".gitignore").read_text(encoding="utf-8")
-        self.assertIn("annotation_app/static/", gitignore)
+        self.assertIn("backend/static/", gitignore)
 
         requirements = (PACKAGE_ROOT / "requirements.txt").read_text(
             encoding="utf-8"
@@ -72,7 +74,7 @@ class LinuxPackageIntegrityTests(unittest.TestCase):
         self.assertIn("config", dev_script)
         self.assertIn("config.yaml", dev_script)
 
-        launcher = (PACKAGE_ROOT / "run_annotation_ui.py").read_text(
+        launcher = (PACKAGE_ROOT / "backend" / "__main__.py").read_text(
             encoding="utf-8"
         )
         package_json = (PACKAGE_ROOT / "frontend" / "package.json").read_text(
@@ -89,7 +91,7 @@ class LinuxPackageIntegrityTests(unittest.TestCase):
             self.assertRegex(example, rf"(?m)^{variable}:")
         self.assertRegex(example, r"(?m)^LABEL_HOST:\s*127\.0\.0\.1\s*$")
         self.assertRegex(example, r"(?m)^LABEL_PORT:\s*8577\s*$")
-        self.assertIn('DEFAULT_HOST = "0.0.0.0"', launcher)
+        self.assertIn('DEFAULT_HOST = "127.0.0.1"', launcher)
         self.assertIn("DEFAULT_PORT = 8577", launcher)
         self.assertIn("wait_for_initial_scan=False", launcher)
 

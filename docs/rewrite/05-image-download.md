@@ -127,7 +127,7 @@
 
 ### 4.1 常量与配置
 
-`annotation_app/config.py`：
+现行实现位于 `backend/core/constants.py`（由原 `annotation_app/config.py` 迁入）：
 
 ```python
 MAX_DOWNLOAD_IMAGES = 2000
@@ -172,7 +172,7 @@ MAX_DOWNLOAD_BYTES = 2 * 1024 ** 3
 3. 候选的索引大小（`record.stamp.size`）之和 > `MAX_DOWNLOAD_BYTES` → 413，`{"code": "download_too_large", "message": "所选图像合计超过 2 GB，请减少选择后重试。"}`。
 4. 对候选调用 `await directory_sync.validate_image(image_id)`，并发不超过 2（为同时进行的预览请求保留校验名额，监听器内部共 4 个）；不通过 → 跳过，原因“仍在写入或未通过完整性检查”。数百张未缓存的大图可能需要数十秒，这是预期的，前端按钮一直显示“正在打包…”。
 5. 没有可打包的图像 → 404，`{"code": "no_downloadable_images", "message": "所选图像均已删除或仍在写入，暂无可下载的图像。"}`。
-6. 在线程中生成 ZIP（新模块 `annotation_app/image_download.py`），做法与 `export.create_export_archive` 一致：
+6. 在线程中生成 ZIP（现行模块 `backend/services/image_download.py`），做法与 `export.create_export_archive` 一致：
    - `TemporaryDirectory(prefix="annotation-download-")`；`ZipFile(..., compression=ZIP_STORED)`（图片本身已压缩，不再压缩）；
    - 每张在 `repository.mutation_lock` 内：再次 `resolve_image`；`directory_sync.is_ready(image_id)` 为假则改记跳过（原因同第 4 步）；`archive.write(path, arcname=image_id)`；写完重读记录，若 `stamp` 与写前不同 → 抛出专用异常，整个请求 409，`{"code": "image_changed_during_download", "message": "打包期间有图像发生变化，请重新下载。"}`，并清理临时目录；
    - 打包过程中全部变成跳过 → 同第 5 步，404；

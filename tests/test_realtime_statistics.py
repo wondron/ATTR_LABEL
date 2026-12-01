@@ -19,11 +19,11 @@ from PIL import Image
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from annotation_app.config import MISSING_REVISION
-from annotation_app.main import create_app
-from annotation_app.models import AnnotationValues
-from annotation_app.repository import AnnotationRepository
-from annotation_app.watcher import DirectorySyncService
+from backend.core.constants import MISSING_REVISION
+from backend import create_app
+from backend.schemas.annotations import AnnotationValues
+from backend.repositories.annotation_repository import AnnotationRepository
+from backend.services.watcher import DirectorySyncService
 from frontend_build_fixture import (
     INDEX_ASSET_PATH,
     assert_page_and_hashed_asset,
@@ -219,7 +219,22 @@ class LinuxStatisticsTests(unittest.TestCase):
                     INDEX_ASSET_PATH,
                     expected_text='id="app"',
                 )
-                routes = {route.path for route in client.app.routes}
+                def collected_paths(routes, prefix: str = "") -> set[str]:
+                    paths: set[str] = set()
+                    for route in routes:
+                        path = getattr(route, "path", None)
+                        if path is not None:
+                            paths.add(prefix + path)
+                        original = getattr(route, "original_router", None)
+                        context = getattr(route, "include_context", None)
+                        if original is not None:
+                            extra = ""
+                            if context is not None:
+                                extra = getattr(context, "prefix", "") or ""
+                            paths.update(collected_paths(original.routes, prefix + extra))
+                    return paths
+
+                routes = collected_paths(client.app.routes)
 
             self.assertIn("/api/v1/statistics", routes)
             self.assertIn("/api/v1/image-events", routes)

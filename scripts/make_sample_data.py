@@ -17,8 +17,8 @@ if str(PACKAGE_ROOT) not in sys.path:
 
 from PIL import Image
 
-from annotation_app.config import ANNOTATION_VERSION
-from annotation_app.models import AnnotationValues
+from backend.core.constants import ANNOTATION_VERSION
+from backend.schemas.annotations import AnnotationValues
 
 
 def utc_now_iso() -> str:

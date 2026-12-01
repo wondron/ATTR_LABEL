@@ -6,7 +6,7 @@ from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
-from .models import AnnotationDocument
+from backend.schemas.annotations import AnnotationDocument
 
 
 MISSING_VALUE_LABEL = "未填写"

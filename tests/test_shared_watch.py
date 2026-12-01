@@ -18,12 +18,13 @@ import uvicorn
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from annotation_app.config import MISSING_REVISION
-from annotation_app.main import CLIENT_SESSION_COOKIE, create_app
-from annotation_app.models import AnnotationValues
-from annotation_app.repository import AnnotationRepository
-from annotation_app.watcher import DirectorySyncService
-from run_annotation_ui import AnnotationServer
+from backend.core.constants import MISSING_REVISION
+from backend import create_app
+from backend.api.session import CLIENT_SESSION_COOKIE
+from backend.schemas.annotations import AnnotationValues
+from backend.repositories.annotation_repository import AnnotationRepository
+from backend.services.watcher import DirectorySyncService
+from backend.server import AnnotationServer
 
 
 def switch_directory(client: TestClient, path: Path, generation: int):

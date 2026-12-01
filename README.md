@@ -31,7 +31,7 @@ cd frontend
 npm ci
 ```
 
-推荐把 Node 装进现有 Conda 环境，不需要 root：`conda install -n <环境名> -c conda-forge "nodejs>=22"`。也可以使用系统包或 nvm，再在 `config/config.yaml` 或进程环境中设置 `NODE_BIN_DIR`。若 npm 官方源访问慢或不通，可在 `config/config.yaml` 或进程环境中加一行 `npm_config_registry: https://registry.npmmirror.com`。`./build_frontend.sh` 与 `npm run dev` 使用相同的配置加载顺序：非空 `ENV_FILE`（必须是可读 YAML，否则以退出码 2 报错，不回退），否则只加载 `config/config.yaml`，都没有则使用代码缺省；不再读取仓库根目录 `.env`。若仍需生成静态产物（输出到 `annotation_app/static/`，不提交到 git），可在仓库根目录运行 `./build_frontend.sh`，或在开发机执行 `cd frontend && npm ci && npm run build` 后再把整个 `annotation_app/static/` 复制到目标机器的同一位置。
+推荐把 Node 装进现有 Conda 环境，不需要 root：`conda install -n <环境名> -c conda-forge "nodejs>=22"`。也可以使用系统包或 nvm，再在 `config/config.yaml` 或进程环境中设置 `NODE_BIN_DIR`。若 npm 官方源访问慢或不通，可在 `config/config.yaml` 或进程环境中加一行 `npm_config_registry: https://registry.npmmirror.com`。`./build_frontend.sh` 与 `npm run dev` 使用相同的配置加载顺序：非空 `ENV_FILE`（必须是可读 YAML，否则以退出码 2 报错，不回退），否则只加载 `config/config.yaml`，都没有则使用代码缺省；不再读取仓库根目录 `.env`。若仍需生成静态产物（输出到 `backend/static/`，不提交到 git），可在仓库根目录运行 `./build_frontend.sh`，或在开发机执行 `cd frontend && npm ci && npm run build` 后再把整个 `backend/static/` 复制到目标机器的同一位置。
 
 `cd frontend && npm run dev` 会按以下顺序只加载一份配置（不合并多文件）：非空 `ENV_FILE`（指向 YAML 文件，必须存在且可读，否则以退出码 2 报错，不回退）；否则只加载 `config/config.yaml`；都没有则使用代码缺省。请把常用配置写在 `config/config.yaml`。`config/config.example.yaml` 只是模板，运行时不会读取。不会读取仓库根目录 `.env` 或任何 `.env` 作为默认配置。Windows 与 Linux 都使用同一条命令。配置文件使用扁平的 `KEY: value` YAML，可用 `#` 写注释；路径含空格时加双引号。不要把配置文件当作可执行脚本 `source`。已存在的非空环境变量优先于文件中的同名项；空字符串视为未设置。改完配置后须先结束当前 `npm run dev`（Ctrl+C）再启动，不会热加载。
 
@@ -235,15 +235,15 @@ Windows 与 Linux 都使用同一条 `cd frontend && npm run dev` 命令。请�
 | `PYTHON_BIN` | 空，再走当前环境（Windows `python`，其他系统 `python3`） | 可选，直接指定 Python 解释器。若同时显式配置了 `CONDA_*`，`PYTHON_BIN` 仍优先 |
 | `NODE_BIN_DIR` | 空（使用 PATH 或已配置 Conda 环境中的 node） | 可选，指定 Node 可执行文件所在目录。`npm run dev` 与 `./build_frontend.sh` 都从 YAML 或进程环境读取 |
 | `LABEL_DATA_DIR` | `10-temp_label` | 未向 `npm run dev` 传入数据目录参数时使用的目录 |
-| `LABEL_HOST` | 仅 `npm run dev` 为 `127.0.0.1`；直接运行 `run_annotation_ui.py` 时启动器默认 `0.0.0.0`，且不读配置文件 | FastAPI 监听地址；开发启动默认本机回环，以配合 Vite 代理 |
+| `LABEL_HOST` | `127.0.0.1` | FastAPI 监听地址；`npm run dev` 与直接运行 `python -m backend` 使用同一缺省，并读取同一套 YAML；开发启动默认本机回环，以配合 Vite 代理 |
 | `LABEL_PORT` | `8577` | FastAPI 端口；须与 `frontend/vite.config.ts` 中的 `/api` 代理目标一致 |
 | `LABEL_ALLOWED_DATA_ROOTS` | 空（仅允许初始数据目录） | 网页允许切换的数据根目录；多个路径用当前平台的 `os.pathsep` 分隔（Linux `:`，Windows `;`）。不要设置为 `/` |
 | `LABEL_WATCH_INTERVAL` | `2` | 目录校准间隔（秒），即新照片最迟出现在列表中的大致延迟；调小会增加 CPU 占用 |
 
-后端入口仍是仓库根目录的 `run_annotation_ui.py`，由 `npm run dev` 调用，不要把后端逻辑搬到 Node。如需单独调试后端（不启动 Vite，也没有 `/api` 代理），可以运行：
+后端官方入口是仓库根目录下的 `python -m backend`，由 `npm run dev` 调用，不要把后端逻辑搬到 Node。如需单独调试后端（不启动 Vite，也没有 `/api` 代理），可以在仓库根运行：
 
 ```bash
-python3 run_annotation_ui.py \
+python -m backend \
   --data-dir /data/label-data \
   --host 127.0.0.1 \
   --port 8577 \

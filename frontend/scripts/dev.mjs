@@ -229,7 +229,8 @@ console.log('前端开发服务：http://127.0.0.1:5173/ （请在浏览器打�
 startProcess(
   pythonBin,
   [
-    path.join(projectDir, 'run_annotation_ui.py'),
+    '-m',
+    'backend',
     '--data-dir',
     dataDir,
     '--host',

@@ -16,7 +16,7 @@ if str(PACKAGE_ROOT) not in sys.path:
 
 from PIL import Image
 
-from annotation_app.watcher import DirectorySyncService, RawWatchEvent
+from backend.services.watcher import DirectorySyncService, RawWatchEvent
 
 
 def image_bytes(image_format: str = "JPEG", color: str = "red") -> bytes:
@@ -49,7 +49,7 @@ class WatcherReadinessTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
         self.directory = Path(self.temporary.name).resolve()
-        self.observer_patch = patch("annotation_app.watcher.Observer", None)
+        self.observer_patch = patch("backend.services.watcher.Observer", None)
         self.observer_patch.start()
         self.services: list[DirectorySyncService] = []
 
@@ -382,7 +382,7 @@ class WatcherReadinessTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch.object(service, "_prime_directory", side_effect=fail_prime),
-            patch("annotation_app.watcher.LOGGER.exception") as log_exception,
+            patch("backend.services.watcher.LOGGER.exception") as log_exception,
         ):
             await service.switch_directory(new_directory, 2)
             await asyncio.sleep(0)

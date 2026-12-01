@@ -4,7 +4,7 @@
 
 - `python -m unittest discover -s tests` 全部通过；
 - 在 `frontend/` 下 `npm run type-check`、`npm run lint`、`npm run test` 全部通过；
-- `npm run build` 能成功完成；构建产物不提交（`git status` 中不应出现 `annotation_app/static/` 下的文件）；
+- `npm run build` 能成功完成；构建产物不提交（`git status` 中不应出现 `backend/static/` 下的文件）；
 - `AGENTS.md` 进度表已更新，提交信息以 `M<编号>:` 开头。
 
 “移植”指把 `legacy/tests/test_frontend.cjs` 中的同名用例改写成 Vitest，断言语义不变。各里程碑要移植哪些用例，见文末的移植表。

@@ -14,8 +14,8 @@ from openpyxl.cell import WriteOnlyCell
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Font
 
-from .repository import AnnotationRepository, InvalidAnnotationFileError, RepositoryError
-from .watcher import DirectorySyncService
+from backend.repositories.annotation_repository import AnnotationRepository, InvalidAnnotationFileError, RepositoryError
+from backend.services.watcher import DirectorySyncService
 
 
 EXCEL_HEADERS = (

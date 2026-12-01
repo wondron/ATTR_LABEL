@@ -37,7 +37,8 @@ class DevStartupConfigTests(unittest.TestCase):
         self.assertIn("path.join(baseDir, 'envs', condaEnv, 'bin', 'python')", dev_script)
         self.assertIn("process.env.LABEL_HOST || '127.0.0.1'", dev_script)
         self.assertIn("process.env.LABEL_PORT || '8577'", dev_script)
-        self.assertIn("run_annotation_ui.py", dev_script)
+        self.assertIn("'-m'", dev_script)
+        self.assertIn("'backend'", dev_script)
         self.assertIn("'--data-dir'", dev_script)
         self.assertIn("'--host'", dev_script)
         self.assertIn("'--port'", dev_script)
@@ -68,7 +69,10 @@ class DevStartupConfigTests(unittest.TestCase):
             PACKAGE_ROOT / "frontend" / "scripts" / "dev.mjs",
             scripts_dir / "dev.mjs",
         )
-        (root / "run_annotation_ui.py").write_text(
+        backend_pkg = root / "backend"
+        backend_pkg.mkdir()
+        (backend_pkg / "__init__.py").write_text("", encoding="utf-8", newline="\n")
+        (backend_pkg / "__main__.py").write_text(
             "import os\n"
             "import sys\n"
             "from pathlib import Path\n"
@@ -154,7 +158,7 @@ class DevStartupConfigTests(unittest.TestCase):
             self.assertEqual(
                 [item.decode() for item in arguments],
                 [
-                    str(root / "run_annotation_ui.py"),
+                    str(root / "backend" / "__main__.py"),
                     "--data-dir",
                     str(selected_data),
                     "--host",

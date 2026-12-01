@@ -21,11 +21,12 @@ from fastapi.testclient import TestClient
 from openpyxl import load_workbook
 from PIL import Image
 
-from annotation_app.config import MISSING_REVISION
-from annotation_app.export import EXCEL_HEADERS, create_export_archive
-from annotation_app.main import ExportFileResponse, create_app
-from annotation_app.models import AnnotationValues
-from annotation_app.repository import AnnotationRepository, ImageNotFoundError, RepositoryError
+from backend.core.constants import MISSING_REVISION
+from backend.services.export import EXCEL_HEADERS, create_export_archive
+from backend import create_app
+from backend.api.errors import ExportFileResponse
+from backend.schemas.annotations import AnnotationValues
+from backend.repositories.annotation_repository import AnnotationRepository, ImageNotFoundError, RepositoryError
 
 
 def make_image(path: Path) -> None:
@@ -77,7 +78,7 @@ class ExportDeleteTests(unittest.TestCase):
             generated.append(archive)
             return archive
 
-        with self.client() as client, patch("annotation_app.main.create_export_archive", side_effect=capture):
+        with self.client() as client, patch("backend.api.export.create_export_archive", side_effect=capture):
             response = client.get("/api/v1/export", params={"directory_generation": 0})
         self.assertEqual(response.status_code, 200, response.text if response.status_code != 200 else "")
         self.assertEqual(response.headers["content-type"], "application/zip")
@@ -158,7 +159,7 @@ class ExportDeleteTests(unittest.TestCase):
             directory = real_temporary(*args, **kwargs)
             created.append(Path(directory.name))
             return directory
-        with self.client() as client, patch("annotation_app.export.TemporaryDirectory", side_effect=temporary):
+        with self.client() as client, patch("backend.services.export.TemporaryDirectory", side_effect=temporary):
             response = client.get("/api/v1/export", params={"directory_generation": 0})
         self.assertEqual(response.status_code, 422)
         self.assertEqual(response.json()["detail"]["code"], "invalid_annotation_file")

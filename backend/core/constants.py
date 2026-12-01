@@ -5,9 +5,10 @@ from __future__ import annotations
 from pathlib import Path
 
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = BACKEND_DIR.parent
 DEFAULT_DATA_DIR = PROJECT_ROOT / "10-temp_label"
-STATIC_DIR = Path(__file__).resolve().parent / "static"
+STATIC_DIR = BACKEND_DIR / "static"
 ANNOTATION_VERSION = "1.7"
 MISSING_REVISION = "__missing__"
 MAX_DOWNLOAD_IMAGES = 2000

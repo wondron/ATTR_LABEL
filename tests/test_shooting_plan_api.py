@@ -16,9 +16,9 @@ if str(PACKAGE_ROOT) not in sys.path:
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from annotation_app.config import ACCESSORY_TYPES, CONTAINER_TYPES
-from annotation_app.main import create_app
-from annotation_app.watcher import DirectorySyncService
+from backend.core.constants import ACCESSORY_TYPES, CONTAINER_TYPES
+from backend import create_app
+from backend.services.watcher import DirectorySyncService
 from frontend_build_fixture import (
     SHOOTING_PLAN_ASSET_PATH,
     assert_page_and_hashed_asset,

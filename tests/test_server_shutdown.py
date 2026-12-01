@@ -15,8 +15,8 @@ PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 if str(PACKAGE_ROOT) not in sys.path:
     sys.path.insert(0, str(PACKAGE_ROOT))
 
-from annotation_app import create_app
-from run_annotation_ui import AnnotationServer
+from backend import create_app
+from backend.server import AnnotationServer
 
 
 class ServerShutdownTests(unittest.IsolatedAsyncioTestCase):
