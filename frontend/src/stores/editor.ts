@@ -1,9 +1,9 @@
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import type { ImageListItem } from '@/api/types'
-import { createEmptyAnnotations, type AnnotationDraft } from '@/domain/annotations'
+import { createEmptyAnnotations, type AnnotationDraft, type ValidationErrors } from '@/domain/annotations'
 
-export type BannerType = 'info' | 'unlabeled' | 'error' | 'draft' | 'warning' | ''
+export type BannerType = 'info' | 'unlabeled' | 'error' | 'draft' | 'warning' | 'success' | ''
 export type AnnotationStateMode = 'idle' | 'saved' | 'unlabeled' | 'error' | 'draft'
 export type SaveStateMode = '' | 'saved' | 'error' | 'dirty' | 'saving'
 
@@ -46,6 +46,7 @@ export const useEditorStore = defineStore('editor', () => {
   const annotationStateText = ref('等待选择')
   const saveStateMode = ref<SaveStateMode>('')
   const saveStateText = ref('选择图像后开始标注')
+  const fieldErrors = ref<ValidationErrors>({})
 
   function setBanner(type: BannerType, title: string, text: string): void {
     bannerType.value = type
@@ -67,6 +68,15 @@ export const useEditorStore = defineStore('editor', () => {
     draft.value = next
     dirty.value = nextDirty
   }
+
+  function clearValidationErrors(): void {
+    fieldErrors.value = {}
+  }
+
+  function setValidationErrors(errors: ValidationErrors): void {
+    fieldErrors.value = { ...errors }
+  }
+
 
   return {
     currentImage,
@@ -109,5 +119,8 @@ export const useEditorStore = defineStore('editor', () => {
     setAnnotationState,
     setSaveState,
     setDraft,
+    fieldErrors,
+    clearValidationErrors,
+    setValidationErrors,
   }
 })

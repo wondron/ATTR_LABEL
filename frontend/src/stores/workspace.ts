@@ -1,10 +1,18 @@
 import { defineStore } from 'pinia'
-import { getAnnotation } from '@/api/annotation'
+import { getAnnotation, saveAnnotation as putAnnotation } from '@/api/annotation'
 import { getConfig, getHealth } from '@/api/config'
 import { API_ROOT, ApiError, parseDirectoryGeneration, setGenerationHooks } from '@/api/http'
 import { imagePreviewPath, listImages } from '@/api/images'
-import type { AnnotationDocument, AnnotationResponse, ImageListItem } from '@/api/types'
-import { createEmptyAnnotations, normaliseAnnotations, type AnnotationDraft } from '@/domain/annotations'
+import type { AnnotationDocument, AnnotationResponse, AnnotationValues, ImageListItem } from '@/api/types'
+import type { FieldName } from '@/api/types'
+import {
+  carriedNames,
+  createEmptyAnnotations,
+  normaliseAnnotations,
+  serialiseAnnotations,
+  validateDraft,
+  type AnnotationDraft,
+} from '@/domain/annotations'
 import { imageKey } from '@/domain/images'
 import { changeZoom, fitImage } from '@/composables/useZoom'
 import { useEditorStore } from './editor'
@@ -170,6 +178,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     editor.loadingAnnotation = true
     editor.annotationLoadFailed = false
     applyDraft(createEmptyAnnotations(session.config), false)
+    editor.clearValidationErrors()
 
     editor.setBanner('info', '正在读取', '正在加载图像及同名 JSON 标注。')
     editor.setAnnotationState('idle', '读取中')
@@ -317,8 +326,286 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     fitImage()
   }
 
-  function saveAnnotation(_moveNext?: boolean, _options?: { carryNames?: boolean }): void {
-    // Saving is implemented in M3.
+  const FIELD_ORDER: FieldName[] = [
+    'food_name',
+    'food_count',
+    'quality',
+    'main_food_quality',
+    'water_quality',
+    'device_model',
+    'container_type',
+    'accessory_type',
+    'rack_level',
+    'food_size',
+    'recipe_name',
+  ]
+
+  const FIELD_FOCUS_IDS: Record<FieldName, string> = {
+    food_name: 'foodNameInput',
+    recipe_name: 'recipeNameInput',
+    food_count: 'foodCountInput',
+    quality: 'qualityInput',
+    main_food_quality: 'mainFoodQualityInput',
+    water_quality: 'waterQualityInput',
+    device_model: 'deviceModelSelect',
+    container_type: 'containerChoices',
+    accessory_type: 'accessoryChoices',
+    rack_level: 'rackChoices',
+    food_size: 'foodSizeInput',
+  }
+
+  function updateDirtyPresentation(): void {
+    if (!editor.currentImage) return
+    if (editor.dirty) {
+      const statusTitle = editor.saving
+        ? '保存中有新修改'
+        : (editor.annotationInvalid
+          ? '修复待保存'
+          : (editor.annotationExists ? '修改待保存' : '新标注待保存'))
+      const statusText = editor.saving
+        ? '正在保存点击按钮时的版本；保存期间的新修改会保留在页面中，稍后需要再次保存。'
+        : (editor.annotationInvalid
+          ? '当前修复尚未写入 JSON，保存成功后才会替换异常标注。'
+          : (editor.annotationExists
+            ? '当前修改尚未写入 JSON，保存成功后才会更新已有标注。'
+            : '当前内容尚未写入 JSON，保存成功后才算已标注。'))
+      editor.setAnnotationState('draft', statusTitle)
+      editor.setSaveState(
+        editor.saving ? 'saving' : 'dirty',
+        editor.saving
+          ? '保存进行中；最新修改尚未包含在本次保存中'
+          : (editor.annotationExists ? '已有未保存的修改' : '新标注尚未保存'),
+      )
+      editor.setBanner('draft', statusTitle, statusText)
+    } else if (editor.annotationExists && !editor.annotationInvalid) {
+      editor.setAnnotationState('saved', '已标注')
+    }
+  }
+
+  function markDirty(): void {
+    if (!editor.currentImage || editor.loadingAnnotation) return
+    editor.editRevision += 1
+    editor.dirty = true
+    images.addDraft(currentImageKey())
+    editor.clearValidationErrors()
+    updateDirtyPresentation()
+  }
+
+  function updateField(name: keyof AnnotationDraft, value: string): void {
+    const next = { ...editor.draft }
+    if (name === 'device_model') {
+      next.device_model = value || null
+    } else if (name === 'container_type' || name === 'accessory_type' || name === 'rack_level') {
+      return
+    } else if (name === 'food_name' || name === 'recipe_name') {
+      next[name] = value.trim()
+    } else {
+      next[name] = value.trim()
+    }
+    editor.draft = next
+    markDirty()
+  }
+
+  function handleChoiceChange(field: 'container_type' | 'accessory_type' | 'rack_level', value: string, checked: boolean): void {
+    const exclusive = field === 'accessory_type' ? ['无', '遮挡'] : ['无']
+    let selected = [...editor.draft[field]]
+    if (checked && exclusive.includes(value)) {
+      selected = [value]
+    } else if (checked) {
+      selected = selected.filter((item) => !exclusive.includes(item))
+      if (!selected.includes(value)) selected.push(value)
+    } else {
+      selected = selected.filter((item) => item !== value)
+      if (!selected.length) selected = ['无']
+    }
+    editor.draft = { ...editor.draft, [field]: selected }
+    markDirty()
+  }
+
+  function focusFirstInvalid(name: FieldName): void {
+    const root = document.getElementById(FIELD_FOCUS_IDS[name])
+    if (!root) return
+    const target = root.matches('input, select, textarea, button')
+      ? root
+      : root.querySelector('input, select, button')
+    const focusTarget = (target ?? root) as HTMLElement
+    focusTarget.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    if (typeof focusTarget.focus === 'function') focusTarget.focus({ preventScroll: true })
+  }
+
+  function validateCurrentDraft(): boolean {
+    editor.clearValidationErrors()
+    const errors = validateDraft(editor.draft, session.options)
+    const names = Object.keys(errors) as FieldName[]
+    if (!names.length) return true
+    editor.setValidationErrors(errors)
+    const first = FIELD_ORDER.find((name) => errors[name]) ?? names[0]
+    if (first) focusFirstInvalid(first)
+    return false
+  }
+
+  function patchCurrentItem(patch: Partial<ImageListItem>): void {
+    const key = currentImageKey()
+    images.items = images.items.map((item) => (imageKey(item) === key ? { ...item, ...patch } : item))
+    if (editor.currentImage && imageKey(editor.currentImage) === key) {
+      editor.currentImage = { ...editor.currentImage, ...patch }
+    }
+  }
+
+  function applyCarriedNames(
+    names: { food_name: string; recipe_name: string },
+    targetId: string,
+  ): void {
+    if (
+      !editor.currentImage
+      || imageKey(editor.currentImage) !== imageKey(targetId)
+      || editor.loadingAnnotation
+      || editor.annotationLoadFailed
+      || editor.saving
+    ) return
+    const defaults = createEmptyAnnotations(session.config)
+    const filled: string[] = []
+    const kept: string[] = []
+    const next = { ...editor.draft }
+    for (const [field, label] of [
+      ['food_name', '食物名称'],
+      ['recipe_name', '菜谱名称'],
+    ] as const) {
+      const value = names[field]
+      if (!value || value === defaults[field]) continue
+      if (next[field] === defaults[field]) {
+        next[field] = value
+        filled.push(label)
+      } else if (next[field] !== value) {
+        kept.push(label)
+      }
+    }
+    if (filled.length) {
+      editor.draft = next
+      markDirty()
+      editor.setBanner(
+        'draft',
+        '已带入名称',
+        `已从上一张带入${filled.join('和')}，核对其余属性后保存。`,
+      )
+    }
+    if (kept.length) {
+      toasts.show('保留已有名称', `这张已有${kept.join('和')}，未用上一张的值覆盖。`, 'info')
+    }
+  }
+
+  async function saveAnnotation(moveNext = false, options?: { carryNames?: boolean }): Promise<boolean> {
+    const guards = useGuardsStore()
+    if (
+      !editor.currentImage
+      || editor.saving
+      || editor.deleting
+      || editor.imageStateUncertain
+      || editor.loadingAnnotation
+      || session.stale
+    ) return false
+
+    const carry = Boolean(moveNext && options?.carryNames)
+    if (!editor.dirty && editor.annotationExists && !editor.annotationInvalid) {
+      if (moveNext) {
+        const names = carry ? carriedNames(editor.draft) : null
+        const index = guards.currentFilteredIndex
+        const target = index >= 0 ? images.filtered[index + 1] : undefined
+        await moveRelative(1)
+        if (names && target) applyCarriedNames(names, target.image_id)
+      }
+      return true
+    }
+
+    if (!validateCurrentDraft()) {
+      toasts.show('标注尚未保存', '请先修正表单中标出的字段。', 'warning')
+      return false
+    }
+
+    const imageId = editor.currentImage.image_id
+    const sequence = editor.loadSequence
+    const editRevisionAtStart = editor.editRevision
+    const beforeSaveIndex = useGuardsStore().currentFilteredIndex
+    const nextImageId =
+      moveNext && beforeSaveIndex >= 0 && images.filtered[beforeSaveIndex + 1]
+        ? images.filtered[beforeSaveIndex + 1]?.image_id
+        : null
+    const annotations = serialiseAnnotations(editor.draft)
+    editor.saving = true
+    images.listRevision += 1
+    editor.setSaveState('saving', '正在保存 JSON…')
+    editor.setBanner('info', '保存中', '正在写入 JSON，请稍候。')
+
+    try {
+      const result = await putAnnotation(imageId, {
+        annotations,
+        revision: editor.revision ?? '__missing__',
+      })
+      if (sequence !== editor.loadSequence) return false
+
+      editor.revision = result.revision != null ? String(result.revision) : editor.revision
+      editor.annotationExists = true
+      editor.annotationInvalid = false
+      const savedDocument = (result.annotation ?? (result as AnnotationResponse & { document?: AnnotationDocument }).document) ?? null
+      const savedAnnotations: AnnotationValues | Record<string, unknown> =
+        savedDocument && savedDocument.annotations ? savedDocument.annotations : annotations
+      patchCurrentItem({
+        annotation_exists: true,
+        annotation_valid: true,
+        annotations: savedAnnotations as AnnotationValues,
+      })
+      const editedWhileSaving = editor.editRevision !== editRevisionAtStart
+      if (editedWhileSaving) {
+        editor.dirty = true
+        images.addDraft(currentImageKey())
+        editor.setBanner(
+          'warning',
+          '本次保存成功，仍有新修改',
+          '保存期间输入的新内容已保留在页面中，但尚未写入 JSON，请再次保存。',
+        )
+        editor.setAnnotationState('draft', '新修改待保存')
+        editor.setSaveState('dirty', '本次保存成功；保存期间的新修改尚未保存')
+      } else {
+        images.clearDraft(currentImageKey())
+        applyDraft(normaliseAnnotations(savedAnnotations as unknown as Partial<Record<string, unknown>>), false)
+        editor.setBanner('success', '未修改', 'JSON 已保存，当前没有未保存修改。')
+        editor.setAnnotationState('saved', '已标注')
+        editor.setSaveState('saved', 'JSON 已保存到图像同目录')
+      }
+      images.recalculateCounts()
+      toasts.show(
+        editedWhileSaving ? '已保存较早版本' : '保存成功',
+        editedWhileSaving
+          ? '保存期间的新修改仍在页面中，请再次保存。'
+          : String(editor.currentImage.name || imageId),
+        editedWhileSaving ? 'warning' : 'success',
+        editedWhileSaving ? 6500 : undefined,
+      )
+
+      if (moveNext && nextImageId != null && !editedWhileSaving) {
+        editor.saving = false
+        if (images.filtered.some((item) => imageKey(item) === imageKey(nextImageId))) {
+          await selectImage(nextImageId, { skipPrompt: true })
+          if (carry) applyCarriedNames(carriedNames(savedAnnotations as unknown as Partial<Record<string, unknown>>), nextImageId)
+        }
+      }
+      return true
+    } catch (error) {
+      if (sequence !== editor.loadSequence) return false
+      if (isDirectoryChangedError(error)) return false
+      const conflict = error instanceof ApiError && error.status === 409
+      editor.setSaveState('error', conflict ? '文件已发生变化，请重新加载后再保存' : '保存失败，修改仍保留在页面中')
+      editor.setBanner(
+        'error',
+        conflict ? '保存冲突' : '保存失败',
+        conflict ? '同名 JSON 已被其他操作更新。请切换图片后重新进入，核对最新标注。' : errorMessage(error),
+      )
+      toasts.show(conflict ? '保存冲突' : '保存失败', errorMessage(error), 'error', 8500)
+      return false
+    } finally {
+      editor.saving = false
+      images.listRevision += 1
+    }
   }
 
   function deleteCurrentImage(): void {
@@ -342,7 +629,11 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     zoomIn,
     zoomOut,
     fitPreview,
+    updateField,
+    handleChoiceChange,
+    markDirty,
     saveAnnotation,
+    applyCarriedNames,
     deleteCurrentImage,
   }
 })

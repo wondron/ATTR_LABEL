@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
+import { useBeforeUnload } from '@/composables/useBeforeUnload'
 import { useShortcuts } from '@/composables/useShortcuts'
 import { useWorkspaceStore } from '@/stores/workspace'
 import AnnotationFilterDialog from './components/AnnotationFilterDialog.vue'
@@ -13,6 +14,7 @@ import ViewerPanel from './components/ViewerPanel.vue'
 
 const workspace = useWorkspaceStore()
 useShortcuts()
+useBeforeUnload()
 
 onMounted(() => {
   void workspace.initialise()

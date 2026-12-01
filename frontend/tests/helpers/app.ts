@@ -30,6 +30,8 @@ export type MountedApp = TestDoubles & {
   visible: () => string[]
   selected: () => string | null
   select: (id: string) => Promise<void>
+  edit: (value: string) => void
+  key: (key: string, target?: EventTarget, extra?: Record<string, boolean>) => KeyboardEvent
 }
 
 export async function settle(): Promise<void> {
@@ -74,6 +76,29 @@ export async function createApp(
       if (!item) throw new Error(`image ${id} must be listed before selection`)
       item.click()
       await settle()
+    },
+    edit(value: string) {
+      const input = document.getElementById('foodNameInput')
+      if (!(input instanceof HTMLInputElement)) throw new Error('missing #foodNameInput')
+      input.value = value
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    },
+    key(key: string, target: EventTarget = document.body, extra: Record<string, boolean> = {}) {
+      const init: KeyboardEventInit = {
+        key,
+        bubbles: true,
+        cancelable: true,
+        ctrlKey: Boolean(extra.ctrlKey),
+        metaKey: Boolean(extra.metaKey),
+        altKey: Boolean(extra.altKey),
+        repeat: Boolean(extra.repeat),
+      }
+      const event = new KeyboardEvent('keydown', init)
+      if (extra.isComposing) {
+        Object.defineProperty(event, 'isComposing', { get: () => true })
+      }
+      target.dispatchEvent(event)
+      return event
     },
     restore() {
       wrapper.unmount()
