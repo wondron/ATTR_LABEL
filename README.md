@@ -355,6 +355,25 @@ npm run dev
 
 设备型号可选值为 `C9277A`、`CQ09-i9`、`C87-i7Pro`、`DB677`。工具兼容读取历史标注；在 Linux 上重新保存后，`image_root` 会自动写成图片所在的实际 Linux 目录。
 
+## 导出 dinov3_machine 训练数据
+
+`scripts/export_dinov3_dataset.py` 把已保存的标注转换成 dinov3_machine 的训练数据：生成 `<输出根目录>/<YYYYMMDD>/{train,val,test}`，每张图片旁边一个同名 JSON（dinov3_machine 的规范格式），另附 `split_summary.json` 和 `conversion_report.json`（跳过的样本、原因及警告）。源目录只读，同日重复导出会另建目录。在仓库根目录、已按 `requirements.txt` 安装依赖的 Python 环境中运行：
+
+```bash
+python scripts/export_dinov3_dataset.py \
+  --src /data/06-多属性/00-dataset \
+  --dst ../dinov3_machine/data/01-train_data \
+  --non-oven-dir 随机 \
+  --device-profile ../dinov3_machine/configs/device_profile.json
+```
+
+把打印的输出目录写入 dinov3_machine 配置的 `data.root`，先运行其 `script/02-checkTrainData.py` 预检，再开始训练。
+
+- 设备型号为空（界面“未指定”）时，标注无法区分“非一体机”和“型号待核实”：非一体机图片所在目录用 `--non-oven-dir` 指定，外部厂商设备用 `--external-dir` 指定（均可重复）；其余默认跳过并列入报告。确认全部是非一体机时可用 `--unspecified non_oven`。
+- 附件“遮挡”原样导出，训练时只监督“遮挡”，其他附件不参与。层位只识别最上层：多选时取最大的层号（`0` 为底板层）。
+- 层位与型号不匹配的样本默认跳过（`--rack-mismatch unlabel` 改为保留样本、层位不参与训练）；未标注、JSON 无法通过校验、图片损坏或格式不受训练端支持的样本也会跳过，均记在 `conversion_report.json`。
+- 按型号分层划分（默认 8:1:1，`--val-ratio`、`--test-ratio`、`--seed` 可调），内容相同的图片绑定到同一划分。`--dry-run` 只统计、不写文件。
+
 ## Linux 服务器注意事项
 
 - 前端构建后的脚本和样式文件名带内容哈希；HTML 入口（`/`、`/shooting-plan`）以及未带哈希的 `/static/` 页面以 `Cache-Control: no-store` 下发，不缓存。带哈希的 `/static/assets/` 则可长期缓存。更新程序、重新构建并重启服务后，浏览器会取得新的 HTML 并加载对应的新资源，无需再强制刷新。
