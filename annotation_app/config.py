@@ -10,6 +10,8 @@ DEFAULT_DATA_DIR = PROJECT_ROOT / "10-temp_label"
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 ANNOTATION_VERSION = "1.7"
 MISSING_REVISION = "__missing__"
+MAX_DOWNLOAD_IMAGES = 2000
+MAX_DOWNLOAD_BYTES = 2 * 1024 ** 3
 
 IMAGE_SUFFIXES = {
     ".bmp",

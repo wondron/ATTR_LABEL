@@ -6,7 +6,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from .config import ANNOTATION_VERSION
+from .config import ANNOTATION_VERSION, MAX_DOWNLOAD_IMAGES
 from .parsers import normalize_annotations
 
 
@@ -52,6 +52,12 @@ class StatisticsScopeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     image_ids: list[str]
+
+
+class DownloadImagesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    image_ids: list[str] = Field(min_length=1, max_length=MAX_DOWNLOAD_IMAGES)
 
 
 class SelectDataDirectoryRequest(BaseModel):
