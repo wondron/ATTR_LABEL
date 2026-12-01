@@ -1,0 +1,204 @@
+import { spawn, execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import process from 'node:process'
+import { fileURLToPath } from 'node:url'
+
+const frontendDir = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '..')
+const projectDir = path.resolve(frontendDir, '..')
+const isWindows = process.platform === 'win32'
+
+function die(message) {
+  console.error(`错误：${message}`)
+  process.exit(2)
+}
+
+function resolveEnvFile() {
+  const specified = process.env.ENV_FILE || path.join(projectDir, '.env')
+  return path.isAbsolute(specified) ? specified : path.join(projectDir, specified)
+}
+
+function parseEnvFile(filePath) {
+  const parsed = {}
+  if (!existsSync(filePath)) return parsed
+  const text = readFileSync(filePath, 'utf8')
+  for (const rawLine of text.split(/\r?\n/)) {
+    let line = rawLine.trim()
+    if (!line || line.startsWith('#')) continue
+    if (line.startsWith('export ')) line = line.slice(7).trim()
+    const eq = line.indexOf('=')
+    if (eq <= 0) continue
+    const key = line.slice(0, eq).trim()
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) continue
+    let value = line.slice(eq + 1).trim()
+    if (
+      (value.startsWith('"') && value.endsWith('"'))
+      || (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1)
+    }
+    parsed[key] = value
+  }
+  return parsed
+}
+
+function applyFileEnv(fileEnv) {
+  for (const [key, value] of Object.entries(fileEnv)) {
+    if (process.env[key] == null || process.env[key] === '') {
+      process.env[key] = value
+    }
+  }
+}
+
+function resolveFromProject(value) {
+  if (!value) return value
+  return path.isAbsolute(value) ? value : path.join(projectDir, value)
+}
+
+function resolvePython() {
+  if (process.env.PYTHON_BIN) return resolveFromProject(process.env.PYTHON_BIN)
+  const condaEnv = process.env.CONDA_ENV_NAME || ''
+  const condaBase = process.env.CONDA_BASE_DIR || ''
+  if (condaEnv) {
+    if (!condaBase) {
+      die('配置了 CONDA_ENV_NAME，但 CONDA_BASE_DIR 为空')
+    }
+    const baseDir = resolveFromProject(condaBase)
+    if (isWindows) {
+      return condaEnv === 'base'
+        ? path.join(baseDir, 'python.exe')
+        : path.join(baseDir, 'envs', condaEnv, 'python.exe')
+    }
+    return condaEnv === 'base'
+      ? path.join(baseDir, 'bin', 'python')
+      : path.join(baseDir, 'envs', condaEnv, 'bin', 'python')
+  }
+  return isWindows ? 'python' : 'python3'
+}
+
+function pythonWorks(pythonBin) {
+  try {
+    execFileSync(pythonBin, ['-c', 'import sys'], {
+      stdio: 'ignore',
+      env: process.env,
+    })
+    return true
+  } catch {
+    return false
+  }
+}
+
+function resolveDataDir() {
+  const positional = process.argv.slice(2).find((arg) => !arg.startsWith('-'))
+  const dataDir = positional || process.env.LABEL_DATA_DIR || '10-temp_label'
+  return resolveFromProject(dataDir)
+}
+
+function resolveHostPort() {
+  const host = process.env.LABEL_HOST || '127.0.0.1'
+  const rawPort = process.env.LABEL_PORT || '8577'
+  if (!/^\d+$/.test(rawPort) || rawPort.length > 5) {
+    die(`端口无效：${rawPort}`)
+  }
+  const port = Number.parseInt(rawPort, 10)
+  if (port < 1 || port > 65535) die(`端口无效：${rawPort}`)
+  return { host, port }
+}
+
+function stopChild(child) {
+  if (!child.pid || child.exitCode != null || child.signalCode) return
+  if (isWindows) {
+    spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], {
+      stdio: 'ignore',
+      windowsHide: true,
+    })
+    return
+  }
+  try {
+    child.kill('SIGTERM')
+  } catch {
+    // The process may already have exited.
+  }
+}
+
+applyFileEnv(parseEnvFile(resolveEnvFile()))
+
+const pythonBin = resolvePython()
+const dataDir = resolveDataDir()
+const { host, port } = resolveHostPort()
+const viteBin = path.join(frontendDir, 'node_modules', 'vite', 'bin', 'vite.js')
+
+if (!existsSync(dataDir)) die(`数据目录不存在：${dataDir}`)
+if (!pythonWorks(pythonBin)) die(`找不到 Python：${pythonBin}`)
+if (!existsSync(viteBin)) {
+  die(`找不到 Vite，请先在 frontend/ 目录执行 npm ci：${viteBin}`)
+}
+
+const children = []
+let shuttingDown = false
+let exitCode = 0
+
+function shutdown(code, signal) {
+  if (shuttingDown) return
+  shuttingDown = true
+  exitCode = code ?? (signal ? 1 : 0)
+  for (const child of children) stopChild(child)
+  const deadline = Date.now() + 5000
+  const timer = setInterval(() => {
+    const alive = children.some((child) => child.exitCode == null && child.signalCode == null)
+    if (!alive || Date.now() >= deadline) {
+      clearInterval(timer)
+      process.exit(exitCode)
+    }
+  }, 100)
+}
+
+function startProcess(command, args, options) {
+  const child = spawn(command, args, {
+    stdio: 'inherit',
+    env: process.env,
+    ...options,
+  })
+  children.push(child)
+  child.on('error', (error) => {
+    if (error && error.code === 'ENOENT') {
+      die(`找不到可执行文件：${command}`)
+    }
+    console.error(error)
+    shutdown(1)
+  })
+  child.on('exit', (code, signal) => {
+    if (shuttingDown) return
+    if (code || signal) {
+      console.error(`进程已退出：${command} ${args.join(' ')} (${signal || code})`)
+    }
+    shutdown(code, signal)
+  })
+  return child
+}
+
+console.log(`数据目录：${dataDir}`)
+console.log(`后端：http://${host.includes(':') ? `[${host}]` : host}:${port}/`)
+console.log('前端开发服务：http://127.0.0.1:5173/ （请在浏览器打开此地址）')
+
+startProcess(
+  pythonBin,
+  [
+    path.join(projectDir, 'run_annotation_ui.py'),
+    '--data-dir',
+    dataDir,
+    '--host',
+    host,
+    '--port',
+    String(port),
+    '--no-browser',
+  ],
+  { cwd: projectDir },
+)
+
+startProcess(process.execPath, [viteBin], { cwd: frontendDir })
+
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.on(signal, () => shutdown(0, signal))
+}

@@ -22,7 +22,7 @@
 1. 按里程碑顺序做，一次只做一个。做完更新下方进度表，单独提交，提交信息以 `M<编号>:` 开头。不要 push，不要改 git 远程配置。
 2. 不修改 `../ATTR_LABEL`。M0 把旧前端移到 `legacy/`，只作参考，M8 才删除。
 3. 后端只做 01 文档「后端改动清单」和 05 文档列出的改动。现有 Python 测试必须一直通过；只有清单点名的、依赖旧前端文件的断言可以改写。
-4. 前端构建产物不进 git：`annotation_app/static/` 在 M0 加入 `.gitignore`，其中任何文件都不要提交。Python 测试不依赖构建产物（用临时目录模拟）。部署时在服务器上构建：`git pull` → `./build_frontend.sh` → `./restart.sh`（见 01 文档第 6 节）。
+4. 前端构建产物不进 git：`annotation_app/static/` 在 M0 加入 `.gitignore`，其中任何文件都不要提交。Python 测试不依赖构建产物（用临时目录模拟）。日常启动与部署都使用 `cd frontend && npm run dev`，由一条命令同时拉起 Vite（5173）和 FastAPI（默认 127.0.0.1:8577）；详见 01 文档第 6 节。可选的静态构建仍可用 `./build_frontend.sh`，产物不要提交。
 5. 文案逐字沿用旧代码（`legacy/static/` 下的 `.js` 和 `.html`）；新功能文案用 05 文档给出的原文。保留旧 `index.html` 里的元素 id 和 class 名。
 6. 文档与旧代码行为不一致时，以旧代码为准。文档没覆盖、又影响用户可见行为的取舍，选最保守的做法，并记到 `docs/rewrite/DECISIONS.md`（没有就新建；每条写日期、里程碑、决定、理由）。
 7. 01 文档之外的新运行时依赖，先在 DECISIONS.md 写明理由再加。
@@ -31,24 +31,22 @@
 ## 命令
 
 ```bash
-# 后端（Python ≥ 3.10）
+# 后端依赖与测试（Python ≥ 3.10，在仓库根目录）
 python -m pip install -r requirements.txt
 python scripts/make_sample_data.py ./sample-data          # M0 新增：生成样例数据
-python run_annotation_ui.py --data-dir ./sample-data --host 127.0.0.1 --port 8577 --no-browser
 python -m unittest discover -s tests -v
 
 # 前端（Node.js ≥ 22，在 frontend/ 目录下）
 npm ci                # M0 首次用 npm install 生成 package-lock.json
-npm run dev           # http://localhost:5173 ，/api 代理到 127.0.0.1:8577
+npm run dev           # 同时启动 Vite（http://127.0.0.1:5173）和 FastAPI（默认 127.0.0.1:8577）；浏览器打开 5173，/api 代理到后端
 npm run test          # Vitest
 npm run type-check    # vue-tsc
 npm run lint
-npm run build         # 输出到 ../annotation_app/static/（不进 git）
+npm run build         # 输出到 ../annotation_app/static/（不进 git）；日常标注不必先构建
 
-# 部署（Linux 服务器，M0 起）
-git pull
-./build_frontend.sh   # npm ci + npm run build；服务器需要 Node ≥ 22
-./restart.sh          # 前端未构建或与代码不一致时打印警告，服务照常启动
+# 启动 / 部署
+# 在仓库根设置好 .env 或 LABEL_DATA_DIR 后：
+cd frontend && npm run dev
 ```
 
 与旧版对照：另开终端进入 `../ATTR_LABEL`，用 `--port 8578` 启动旧服务，指向同一份样例数据的**副本**（两个服务不要写同一个目录）。

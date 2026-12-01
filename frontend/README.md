@@ -31,9 +31,13 @@ npm install
 
 ### Compile and Hot-Reload for Development
 
+Run this from the `frontend/` directory (from the repository root: `cd frontend && npm run dev`).
+
 ```sh
 npm run dev
 ```
+
+This single command starts both the Vite dev server on `http://127.0.0.1:5173` and the FastAPI backend (`run_annotation_ui.py`, default `127.0.0.1:8577`). Open port 5173 in the browser to annotate; `/api` requests are proxied to the backend. It reads the repository-root `.env` for the data directory (`LABEL_DATA_DIR`, default `10-temp_label`), port, and Python/Conda settings. You can also pass a data directory after `--`, for example `npm run dev -- ../sample-data`.
 
 ### Type-Check, Compile and Minify for Production
 

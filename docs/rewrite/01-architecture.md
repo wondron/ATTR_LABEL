@@ -6,7 +6,7 @@
 
 - 用 Vue 3 + TypeScript 重写前端，替换 `annotation_app/static/` 中的原生 JS（`app.js` 约 3,000 行，另有拍摄计划页）。用户可见行为、文案、快捷键和外观与旧版一致。
 - 新增下载图像功能（05 文档）。
-- 部署仍是 Linux + Conda Python + `nohup`，新增一步前端构建：`git pull` → `./build_frontend.sh` → `./restart.sh`。服务器因此需要 Node（可装进现有 Conda 环境）。构建产物不进 git。
+- 日常启动与部署使用 `cd frontend && npm run dev`：一条命令同时拉起 Vite（5173）和 FastAPI（默认 `127.0.0.1:8577`），浏览器打开 5173 即可标注。服务器因此需要 Node（可装进现有 Conda 环境）。可选的静态构建产物仍不进 git。
 
 不做
 
@@ -21,7 +21,7 @@
 | D1 | 保留 Python 后端 | 文件监听、原子写入、修订冲突、目录代际、图片完整性校验都有测试覆盖；换成 Node 没有收益，只有回归风险 |
 | D2 | Vue 3（`<script setup lang="ts">`，Composition API）+ Vite + Pinia；TypeScript `strict: true`；禁止 `any` | 任务要求；Pinia 承载跨组件的会话、列表和编辑状态 |
 | D3 | 两个 Vite 入口（多页）：`index.html` 标注台、`shooting-plan.html` 拍摄计划；不用 vue-router | 后端 `/` 和 `/shooting-plan` 两个路由保持不变 |
-| D4 | 构建产物输出到 `annotation_app/static/`，**不进 git**（加入 `.gitignore`）；部署时在服务器上运行 `./build_frontend.sh` 构建 | 仓库只放源码；产物在部署时生成，与当前代码一致。服务器因此需要 Node；装不了时可在开发机构建后复制过去（第 6 节） |
+| D4 | 构建产物输出到 `annotation_app/static/`，**不进 git**（加入 `.gitignore`）。日常启动不依赖这次构建：`cd frontend && npm run dev` 由 Vite 提供页面。若仍需静态产物，可运行 `./build_frontend.sh` 或 `cd frontend && npm run build` | 仓库只放源码；可选产物在需要时生成。服务器或开发机都需要 Node 才能跑 `npm run dev`；装不了 Node 时的静态复制办法见第 6 节 |
 | D5 | 带内容哈希的资源长期缓存，HTML 不缓存 | 取代旧版的 `?v=` 参数；升级后不必再按 Ctrl+F5 |
 | D6 | 沿用旧版 DOM 结构、元素 id 和 class 名；旧 CSS 原样移植为全局样式 | 外观天然一致；旧测试按 id 取元素，移植成本低 |
 | D7 | 不用组件库；确认框继续用 `window.confirm` | 与旧版一致，测试中容易替换 |
@@ -35,7 +35,7 @@
 ```text
 ATTR_LABEL_VUE/
 ├── AGENTS.md  CLAUDE.md
-├── start.sh  restart.sh  build_frontend.sh   # build_frontend.sh 为 M0 新增
+├── build_frontend.sh              # 可选静态构建（M0 新增）；日常启动用 npm run dev
 ├── annotation_app/                 # FastAPI 后端（保留）
 │   ├── main.py  export.py  image_download.py(M6 新增) ...
 │   └── static/                     # Vite 构建产物，不进 git，由 build_frontend.sh 生成
@@ -46,7 +46,7 @@ ATTR_LABEL_VUE/
 ├── frontend/
 │   ├── package.json  package-lock.json
 │   ├── vite.config.ts  tsconfig*.json  eslint.config.*
-│   ├── scripts/write-build-info.mjs  # postbuild：写 .build-info
+│   ├── scripts/dev.mjs  write-build-info.mjs  # dev：同时启动 Vite 与 FastAPI；postbuild 写 .build-info
 │   ├── index.html                  # 入口 1：标注台
 │   ├── shooting-plan.html          # 入口 2：拍摄计划
 │   ├── src/
@@ -172,22 +172,21 @@ export default defineConfig(({ command }) => ({
 }));
 ```
 
-- 开发：后端跑在 8577，`npm run dev` 跑在 5173，浏览器打开 5173。会话 cookie 由经代理的第一个 `/api/v1/*` 请求创建，SSE 也经代理透传。开发时拍摄计划页地址为 `/shooting-plan.html`；构建后仍由后端在 `/shooting-plan` 提供，页面中的链接保持 `/shooting-plan`。
+- 开发与日常启动：在 `frontend/` 下执行 `npm run dev`（仓库根目录则为 `cd frontend && npm run dev`）。该命令同时启动 Vite（`http://127.0.0.1:5173`）和 `run_annotation_ui.py`（默认 `127.0.0.1:8577`），浏览器打开 5173。现有 `/api` 代理保持指向 `http://127.0.0.1:8577`。会话 cookie 由经代理的第一个 `/api/v1/*` 请求创建，SSE 也经代理透传。开发时拍摄计划页地址为 `/shooting-plan.html`；若使用静态构建，则仍由后端在 `/shooting-plan` 提供，页面中的链接保持 `/shooting-plan`。启动脚本读取仓库根目录 `.env`（可用 `ENV_FILE` 另指定）：数据目录为 `LABEL_DATA_DIR`（默认 `10-temp_label`），也可用 `npm run dev -- /数据目录` 覆盖；Python 由 `PYTHON_BIN` 或 `CONDA_BASE_DIR`/`CONDA_ENV_NAME` 解析，未配置时 Linux 用 `python3`、Windows 用 `python`。
 - 构建产物不进 git：`.gitignore` 增加 `annotation_app/static/`、`frontend/node_modules/`、`sample-data/`。Python 测试不依赖构建产物（第 7 节 B2）。
 - 构建标记：`frontend/package.json` 的 `postbuild` 运行 `frontend/scripts/write-build-info.mjs`，把 `git rev-parse HEAD:frontend` 的结果写入 `annotation_app/static/.build-info`。这个值是 `frontend/` 在当前提交中的 tree 哈希，只由内容决定。`frontend/` 有未提交改动时在末尾加 `-dirty`；取不到 git 信息时写 `unknown`。
-- 部署（Linux 服务器）：`git pull` → `./build_frontend.sh` → `./restart.sh`。
+- 部署与再次启动：在仓库根目录准备好 `.env` 和 Node/Python 依赖后，执行 `cd frontend && npm run dev`。已删除 `start.sh`、`restart.sh` 及其 nohup/pid/健康检查流程；不要再运行这两份脚本。`npm run dev` 在前台运行，Ctrl+C 同时结束前后端。若 SSH 断开后仍需保持进程，请自行用 tmux、systemd 等托管同一条命令。
 
-`build_frontend.sh`（放在仓库根目录；LF 换行，`#!/usr/bin/env bash`，`set -euo pipefail`；与 `start.sh` 一样读取并导出 `.env`）：
+`build_frontend.sh`（放在仓库根目录；LF 换行，`#!/usr/bin/env bash`，`set -euo pipefail`；读取并导出 `.env`）仍可用于生成静态产物，但不是日常启动的必要步骤：
 
 1. 确定 Node 所在目录，依次取：`.env` 中的 `NODE_BIN_DIR`；若配置了 `CONDA_ENV_NAME` 且该环境的 bin 目录里有 `node`，用该目录（`base` 环境为 `${CONDA_BASE_DIR}/bin`，其余为 `${CONDA_BASE_DIR}/envs/${CONDA_ENV_NAME}/bin`）；否则用 PATH 中的。把该目录放到 PATH 最前面（npm 要找同目录的 node）。
 2. 找不到 Node，或主版本低于 22 时，报错退出并提示下面的安装方法。
 3. 在 `frontend/` 中运行 `npm ci`、`npm run build`。
 
-`scripts/check_frontend_build.sh`：只打印警告，始终以 0 退出。
+`scripts/check_frontend_build.sh` 仍保留在仓库中，只打印警告、始终以 0 退出，但日常的 `npm run dev` 不再调用它（页面由 Vite 提供，不依赖 `annotation_app/static/` 是否已构建）：
 
 - `annotation_app/static/index.html` 不存在 → 警告“前端尚未构建，页面将无法打开。请运行 ./build_frontend.sh”。
 - `.build-info` 与 `git rev-parse HEAD:frontend` 不一致 → 警告“前端构建与当前代码不一致，请运行 ./build_frontend.sh 后再重启”。不在 git 仓库中时跳过这项比较。
-- `start.sh` 在 `exec` 之前调用它。`restart.sh` 在 `export ENV_FILE LABEL_DATA_DIR=…` 这一行之后、`nohup` 之前调用它，让警告显示在终端（`restart.sh` 通过 `nohup` 启动 `start.sh`，后者的警告只会进日志）。位置和退出码都有讲究：`tests/test_restart_shutdown.py` 只截取 `restart.sh` 中这一行之前的部分来运行；`tests/test_shell_config.py` 运行真实的 `start.sh` 并检查退出码为 0。
 
 服务器上的 Node：
 
