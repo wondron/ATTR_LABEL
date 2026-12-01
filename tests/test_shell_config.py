@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import os
-import shlex
 import shutil
 import subprocess
 import sys
@@ -11,12 +10,39 @@ from pathlib import Path
 
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
+NODE = shutil.which("node")
 
 
-@unittest.skipIf(sys.platform == "win32" or shutil.which("bash") is None, "需要 Linux Bash")
-class ShellConfigTests(unittest.TestCase):
-    def test_start_uses_dotenv_conda_and_exports_allowed_roots(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="label shell config ") as temporary:
+@unittest.skipIf(NODE is None, "需要 Node.js")
+class DevStartupConfigTests(unittest.TestCase):
+    def test_dev_script_resolves_conda_and_shuts_down_without_nohup(self) -> None:
+        dev_script = (PACKAGE_ROOT / "frontend" / "scripts" / "dev.mjs").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("process.env.ENV_FILE", dev_script)
+        self.assertIn("process.env.PYTHON_BIN", dev_script)
+        self.assertIn("process.env.CONDA_ENV_NAME", dev_script)
+        self.assertIn("process.env.CONDA_BASE_DIR", dev_script)
+        self.assertIn("path.join(baseDir, 'envs', condaEnv, 'python.exe')", dev_script)
+        self.assertIn("path.join(baseDir, 'envs', condaEnv, 'bin', 'python')", dev_script)
+        self.assertIn("process.env.LABEL_HOST || '127.0.0.1'", dev_script)
+        self.assertIn("process.env.LABEL_PORT || '8577'", dev_script)
+        self.assertIn("run_annotation_ui.py", dev_script)
+        self.assertIn("'--data-dir'", dev_script)
+        self.assertIn("'--host'", dev_script)
+        self.assertIn("'--port'", dev_script)
+        self.assertIn("'--no-browser'", dev_script)
+        self.assertIn("vite", dev_script)
+        self.assertIn("'SIGINT'", dev_script)
+        self.assertIn("'SIGTERM'", dev_script)
+        self.assertIn("'SIGHUP'", dev_script)
+        self.assertIn("taskkill", dev_script)
+        self.assertNotIn("nohup", dev_script)
+        self.assertNotIn("annotation.pid", dev_script)
+        self.assertNotIn("annotation.log", dev_script)
+
+    def test_dev_script_uses_dotenv_and_exports_allowed_roots(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="label-dev-config-") as temporary:
             root = Path(temporary)
             configured_data = root / "默认 数据"
             selected_data = root / "本次 数据"
@@ -24,26 +50,43 @@ class ShellConfigTests(unittest.TestCase):
             for directory in (configured_data, selected_data, allowed_root):
                 directory.mkdir()
 
-            conda_base = root / "conda root"
-            fake_python = conda_base / "envs" / "label-env" / "bin" / "python"
-            fake_python.parent.mkdir(parents=True)
-            fake_python.write_text(
-                "#!/usr/bin/env bash\n"
-                "printf '%s\\0' \"$@\" > \"$CAPTURE_DIR/args\"\n"
-                "printf '%s' \"$LABEL_ALLOWED_DATA_ROOTS\" > \"$CAPTURE_DIR/roots\"\n",
+            frontend_dir = root / "frontend"
+            scripts_dir = frontend_dir / "scripts"
+            vite_bin = frontend_dir / "node_modules" / "vite" / "bin" / "vite.js"
+            scripts_dir.mkdir(parents=True)
+            vite_bin.parent.mkdir(parents=True)
+            shutil.copy2(
+                PACKAGE_ROOT / "frontend" / "scripts" / "dev.mjs",
+                scripts_dir / "dev.mjs",
+            )
+            (root / "run_annotation_ui.py").write_text(
+                "import os\n"
+                "import sys\n"
+                "from pathlib import Path\n"
+                "target = Path(os.environ['CAPTURE_DIR'])\n"
+                "target.joinpath('args').write_bytes(b'\\0'.join(item.encode() for item in sys.argv))\n"
+                "target.joinpath('roots').write_text(\n"
+                "    os.environ.get('LABEL_ALLOWED_DATA_ROOTS', ''),\n"
+                "    encoding='utf-8',\n"
+                ")\n",
                 encoding="utf-8",
                 newline="\n",
             )
-            fake_python.chmod(0o755)
+            vite_bin.write_text(
+                "setInterval(() => {}, 1000);\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+
+            def quote(value: Path) -> str:
+                return '"' + str(value) + '"'
 
             config_file = root / ".env"
             config_file.write_text(
                 "\n".join(
                     (
-                        f"CONDA_BASE_DIR={shlex.quote(str(conda_base))}",
-                        "CONDA_ENV_NAME=label-env",
-                        f"LABEL_DATA_DIR={shlex.quote(str(configured_data))}",
-                        f"LABEL_ALLOWED_DATA_ROOTS={shlex.quote(str(allowed_root))}",
+                        f"LABEL_DATA_DIR={quote(configured_data)}",
+                        f"LABEL_ALLOWED_DATA_ROOTS={quote(allowed_root)}",
                         "LABEL_HOST=127.0.0.1",
                         "LABEL_PORT=9001",
                         "",
@@ -54,28 +97,45 @@ class ShellConfigTests(unittest.TestCase):
             )
 
             environment = os.environ.copy()
+            for key in (
+                "LABEL_DATA_DIR",
+                "LABEL_ALLOWED_DATA_ROOTS",
+                "LABEL_HOST",
+                "LABEL_PORT",
+                "CONDA_ENV_NAME",
+                "CONDA_BASE_DIR",
+            ):
+                environment.pop(key, None)
             environment.update(
                 {
-                    "CAPTURE_DIR": str(root),
+                    "CAPTURE_DIR": str(root / "capture"),
                     "ENV_FILE": str(config_file),
+                    "PYTHON_BIN": sys.executable,
                 }
             )
+            (root / "capture").mkdir()
+
             completed = subprocess.run(
-                ["bash", str(PACKAGE_ROOT / "start.sh"), str(selected_data)],
-                cwd=PACKAGE_ROOT,
+                [NODE, str(scripts_dir / "dev.mjs"), str(selected_data)],
+                cwd=str(frontend_dir),
                 env=environment,
                 capture_output=True,
                 text=True,
-                timeout=10,
+                encoding="utf-8",
+                errors="replace",
+                timeout=15,
                 check=False,
             )
-
-            self.assertEqual(completed.returncode, 0, completed.stderr)
-            arguments = (root / "args").read_bytes().split(b"\0")[:-1]
+            self.assertEqual(
+                completed.returncode,
+                0,
+                (completed.stderr or "") + "\n" + (completed.stdout or ""),
+            )
+            arguments = (root / "capture" / "args").read_bytes().split(b"\0")
             self.assertEqual(
                 [item.decode() for item in arguments],
                 [
-                    str(PACKAGE_ROOT / "run_annotation_ui.py"),
+                    str(root / "run_annotation_ui.py"),
                     "--data-dir",
                     str(selected_data),
                     "--host",
@@ -86,7 +146,8 @@ class ShellConfigTests(unittest.TestCase):
                 ],
             )
             self.assertEqual(
-                (root / "roots").read_text(encoding="utf-8"), str(allowed_root)
+                (root / "capture" / "roots").read_text(encoding="utf-8"),
+                str(allowed_root),
             )
 
 
