@@ -571,6 +571,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       || editor.deleting
       || editor.imageStateUncertain
       || editor.loadingAnnotation
+      || useDirectoryBrowserStore().switchingFolder
       || session.stale
     ) return false
 

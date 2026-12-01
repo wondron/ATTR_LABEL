@@ -88,6 +88,7 @@ function onKeydown(event: KeyboardEvent): void {
     }
   }
   if (event.key === 'Escape' && !isFormControl(event.target)) {
+    event.preventDefault()
     fitImage()
   }
 }

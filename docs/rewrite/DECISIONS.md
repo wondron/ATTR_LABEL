@@ -20,3 +20,8 @@
 - 决定：`frontend/src/shooting-plan/main.ts` 在 `shooting-plan.css` 之前引入 `styles.css`，并为 `document.body` 加上 `shooting-page`。
 - 理由：旧版 `legacy/static/shooting-plan.html` 同时加载 `styles.css` 和 `shooting-plan.css`。按钮、品牌、跳转链接、`.sr-only` 和 `:root` 设计变量都定义在 `styles.css`；只引入拍摄计划样式会丢失旧版外观。本里程碑要求可见文案、交互和外观与旧版一致，因此按旧页的加载方式补回共享样式，不新增运行时依赖。
 
+## 2026-12-01 / M8 / ImageList 使用固定行高虚拟滚动
+
+- 决定：在 `ImageList` 中引入运行时依赖 `@tanstack/vue-virtual`，对筛选结果超过 80 条的列表使用固定尺寸虚拟滚动（宽屏行高 36px，与 `.image-item` 的 `min-height: 34px` 加上下 `1px` margin 一致；宽度 ≤680px 时列表改为横向滚动，项宽 190px）。列表变化后仍恢复滚动位置（纵向与横向）和键盘焦点；若焦点行不在当前窗口内，则按原偏移额外挂载该行，避免焦点丢失。多选和 Shift 连选仍以筛选结果数组为准，不要求全部行同时在 DOM 中。不超过 80 条时保持原来的完整渲染，以免影响现有测试与小目录。
+- 理由：M8 要求样例 5,000 张时首次渲染列表 < 300 ms，一次实时同步后的重新渲染 < 50 ms，20,000 张时仍能正常操作。在 happy-dom 中挂载 `ImageList`（先将 `listLoading` 设为 false）实测：5,000 张全部渲染的首次时间为 537.04 ms 和 471.15 ms，达不到 300 ms；同步后仅修改一项再 `setItems` 的重新渲染为 9.13 ms 和 7.44 ms，已低于 50 ms。20,000 张全部挂载时，在默认约 4GB 堆限制下出现 JavaScript heap out of memory。因此按里程碑要求引入该依赖和固定尺寸虚拟滚动。
+

@@ -336,7 +336,7 @@ python3 -m pip install -r requirements.txt
 ./restart.sh
 ```
 
-开发验证：`python3 -m unittest discover -s tests -v`，以及在 `frontend/` 目录下执行 `npm run test`。
+开发验证：`python3 -m unittest discover -s tests -v`，以及 `cd frontend && npm run test`。
 
 ## 标注文件格式
 
@@ -373,7 +373,7 @@ python3 -m pip install -r requirements.txt
 
 ## Linux 服务器注意事项
 
-- 更新程序并重启服务后，如果页面仍出现 `Field required`，说明浏览器保留了旧版 JavaScript。请按 `Ctrl+F5` 强制刷新一次；新版服务会禁止缓存页面资源，后续更新不会继续使用旧文件。
+- 前端构建后的脚本和样式文件名带内容哈希；HTML 入口（`/`、`/shooting-plan`）以及未带哈希的 `/static/` 页面以 `Cache-Control: no-store` 下发，不缓存。带哈希的 `/static/assets/` 则可长期缓存。更新程序、重新构建并重启服务后，浏览器会取得新的 HTML 并加载对应的新资源，无需再强制刷新。
 - 首次启动时通过 `./start.sh /绝对数据路径`、`LABEL_DATA_DIR` 或 `--data-dir` 指定初始目录；启动后可以在网页中继续切换。
 - 页面中的“切换文件夹”使用网页内的服务器目录浏览器：单击选择、双击进入，也可在地址栏填写服务器绝对路径。无需 Linux 图形桌面，并受 `LABEL_ALLOWED_DATA_ROOTS` 限制；未配置时只允许初始数据目录，不会浏览整个服务器。
 - 新图片写入完成后会自动出现在列表中；`watchdog` 不可用或网络文件系统漏报事件时，服务仍会周期扫描校准。右上角“属性统计”只汇总已经保存且格式有效的 JSON，当前未保存表单和异常 JSON 不计入属性分布。
