@@ -45,7 +45,7 @@ npm run lint
 npm run build         # 输出到 ../annotation_app/static/（不进 git）；日常标注不必先构建
 
 # 启动 / 部署
-# 在仓库根设置好 .env 或 LABEL_DATA_DIR 后：
+# Python 默认使用当前环境。可在 config/config.yaml 中写配置，或设置 LABEL_DATA_DIR 后：
 cd frontend && npm run dev
 ```
 

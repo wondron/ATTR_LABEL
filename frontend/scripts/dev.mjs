@@ -1,6 +1,5 @@
 import { spawn, execFileSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { readFileSync } from 'node:fs'
+import { accessSync, constants, existsSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
@@ -9,36 +8,64 @@ const frontendDir = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '
 const projectDir = path.resolve(frontendDir, '..')
 const isWindows = process.platform === 'win32'
 
+let loadedEnvFile = null
+
 function die(message) {
-  console.error(`错误：${message}`)
+  if (loadedEnvFile) {
+    console.error(`错误：${message}（已加载配置文件：${loadedEnvFile}）`)
+  } else {
+    console.error(`错误：${message}`)
+  }
   process.exit(2)
 }
 
-function resolveEnvFile() {
-  const specified = process.env.ENV_FILE || path.join(projectDir, '.env')
-  return path.isAbsolute(specified) ? specified : path.join(projectDir, specified)
+function isReadableFile(filePath) {
+  try {
+    if (!statSync(filePath).isFile()) return false
+    accessSync(filePath, constants.R_OK)
+    return true
+  } catch {
+    return false
+  }
 }
 
-function parseEnvFile(filePath) {
+function stripUnquotedInlineComment(line) {
+  let inSingle = false
+  let inDouble = false
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i]
+    if (ch === "'" && !inDouble) inSingle = !inSingle
+    else if (ch === '"' && !inSingle) inDouble = !inDouble
+    else if (ch === '#' && !inSingle && !inDouble && (i === 0 || /\s/.test(line[i - 1]))) {
+      return line.slice(0, i).trimEnd()
+    }
+  }
+  return line
+}
+
+function parseYamlFile(filePath) {
   const parsed = {}
-  if (!existsSync(filePath)) return parsed
   const text = readFileSync(filePath, 'utf8')
+  let lineNo = 0
   for (const rawLine of text.split(/\r?\n/)) {
+    lineNo += 1
     let line = rawLine.trim()
     if (!line || line.startsWith('#')) continue
-    if (line.startsWith('export ')) line = line.slice(7).trim()
-    const eq = line.indexOf('=')
-    if (eq <= 0) continue
-    const key = line.slice(0, eq).trim()
-    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) continue
-    let value = line.slice(eq + 1).trim()
+    if (line === '---' || line === '...') continue
+    line = stripUnquotedInlineComment(line)
+    if (!line) continue
+    const match = line.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(.*)$/)
+    if (!match) {
+      die(`配置文件格式无效（第 ${lineNo} 行，需要扁平的 KEY: value）：${filePath}`)
+    }
+    let value = match[2].trim()
     if (
-      (value.startsWith('"') && value.endsWith('"'))
-      || (value.startsWith("'") && value.endsWith("'"))
+      (value.startsWith('"') && value.endsWith('"') && value.length >= 2)
+      || (value.startsWith("'") && value.endsWith("'") && value.length >= 2)
     ) {
       value = value.slice(1, -1)
     }
-    parsed[key] = value
+    parsed[match[1]] = value
   }
   return parsed
 }
@@ -122,7 +149,24 @@ function stopChild(child) {
   }
 }
 
-applyFileEnv(parseEnvFile(resolveEnvFile()))
+function selectConfigFile() {
+  const specified = process.env.ENV_FILE
+  if (specified != null && specified !== '') {
+    const filePath = resolveFromProject(specified)
+    if (!isReadableFile(filePath)) {
+      die(`指定的配置文件不存在或不可读：${filePath}`)
+    }
+    return filePath
+  }
+  const configYaml = path.join(projectDir, 'config', 'config.yaml')
+  if (isReadableFile(configYaml)) return configYaml
+  return null
+}
+
+loadedEnvFile = selectConfigFile()
+if (loadedEnvFile) {
+  applyFileEnv(parseYamlFile(loadedEnvFile))
+}
 
 const pythonBin = resolvePython()
 const dataDir = resolveDataDir()

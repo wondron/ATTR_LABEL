@@ -4,6 +4,7 @@ annotation.log
 annotation.pid
 .vscode/
 .env
+config/config.yaml
 .nfs*
 annotation_app/static/
 frontend/node_modules/

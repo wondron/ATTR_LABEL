@@ -37,7 +37,7 @@ Run this from the `frontend/` directory (from the repository root: `cd frontend 
 npm run dev
 ```
 
-This single command starts both the Vite dev server on `http://127.0.0.1:5173` and the FastAPI backend (`run_annotation_ui.py`, default `127.0.0.1:8577`). Open port 5173 in the browser to annotate; `/api` requests are proxied to the backend. It reads the repository-root `.env` for the data directory (`LABEL_DATA_DIR`, default `10-temp_label`), port, and Python/Conda settings. You can also pass a data directory after `--`, for example `npm run dev -- ../sample-data`.
+This single command starts both the Vite dev server on `http://127.0.0.1:5173` and the FastAPI backend (`run_annotation_ui.py`, default `127.0.0.1:8577`). Open port 5173 in the browser to annotate; `/api` requests are proxied to the backend. It reads `config/config.yaml` (copy the template `config/config.example.yaml` and do not commit the local file) for the data directory (`LABEL_DATA_DIR`, default `10-temp_label`), port, and Python settings. Python defaults to the current environment (`python` on Windows, `python3` elsewhere); `PYTHON_BIN` is an optional override. You do not need to set `CONDA_*` to start. A non-empty `ENV_FILE` must point to a readable YAML file and is used instead of `config/config.yaml`; if neither is present, code defaults apply. The example file is a template only and is not read at runtime. You can also pass a data directory after `--`, for example `npm run dev -- ../sample-data`.
 
 ### Type-Check, Compile and Minify for Production
 

@@ -14,7 +14,7 @@ from annotation_app.config import DEFAULT_DATA_DIR
 class LinuxPackageIntegrityTests(unittest.TestCase):
     def test_runtime_files_and_dependencies_are_complete(self) -> None:
         required_files = (
-            ".env.example",
+            "config/config.example.yaml",
             "frontend/scripts/dev.mjs",
             "run_annotation_ui.py",
             "verify_package.py",
@@ -32,6 +32,7 @@ class LinuxPackageIntegrityTests(unittest.TestCase):
         self.assertEqual(missing, [])
         self.assertFalse((PACKAGE_ROOT / "start.sh").exists())
         self.assertFalse((PACKAGE_ROOT / "restart.sh").exists())
+        self.assertFalse((PACKAGE_ROOT / ".env.example").exists())
         gitignore = (PACKAGE_ROOT / ".gitignore").read_text(encoding="utf-8")
         self.assertIn("annotation_app/static/", gitignore)
 
@@ -50,8 +51,15 @@ class LinuxPackageIntegrityTests(unittest.TestCase):
             self.assertTrue(raw.startswith(b"#!/usr/bin/env bash\n"), name)
             self.assertNotIn(b"\r\n", raw, name)
 
-        env_example_raw = (PACKAGE_ROOT / ".env.example").read_bytes()
-        self.assertNotIn(b"\r\n", env_example_raw)
+        example_raw = (PACKAGE_ROOT / "config" / "config.example.yaml").read_bytes()
+        self.assertNotIn(b"\r\n", example_raw)
+        example = example_raw.decode("utf-8")
+
+        build_script = (PACKAGE_ROOT / "build_frontend.sh").read_text(encoding="utf-8")
+        self.assertNotRegex(build_script, r"(?m)^\s*source\s+")
+        self.assertNotIn("${PROJECT_DIR}/.env", build_script)
+        self.assertIn("config/config.yaml", build_script)
+        self.assertIn("指定的配置文件不存在或不可读", build_script)
 
         dev_script_raw = (PACKAGE_ROOT / "frontend" / "scripts" / "dev.mjs").read_bytes()
         self.assertNotIn(b"\r\n", dev_script_raw)
@@ -61,8 +69,9 @@ class LinuxPackageIntegrityTests(unittest.TestCase):
         self.assertNotIn("annotation.log", dev_script)
         self.assertIn("process.env.LABEL_HOST || '127.0.0.1'", dev_script)
         self.assertIn("process.env.LABEL_PORT || '8577'", dev_script)
+        self.assertIn("config", dev_script)
+        self.assertIn("config.yaml", dev_script)
 
-        env_example = (PACKAGE_ROOT / ".env.example").read_text(encoding="utf-8")
         launcher = (PACKAGE_ROOT / "run_annotation_ui.py").read_text(
             encoding="utf-8"
         )
@@ -72,16 +81,14 @@ class LinuxPackageIntegrityTests(unittest.TestCase):
 
         self.assertIn('"dev": "node ./scripts/dev.mjs"', package_json)
         for variable in (
-            "CONDA_BASE_DIR",
-            "CONDA_ENV_NAME",
             "LABEL_DATA_DIR",
             "LABEL_ALLOWED_DATA_ROOTS",
             "LABEL_HOST",
             "LABEL_PORT",
         ):
-            self.assertRegex(env_example, rf"(?m)^{variable}=")
-        self.assertRegex(env_example, r"(?m)^LABEL_HOST=127\.0\.0\.1$")
-        self.assertRegex(env_example, r"(?m)^LABEL_PORT=8577$")
+            self.assertRegex(example, rf"(?m)^{variable}:")
+        self.assertRegex(example, r"(?m)^LABEL_HOST:\s*127\.0\.0\.1\s*$")
+        self.assertRegex(example, r"(?m)^LABEL_PORT:\s*8577\s*$")
         self.assertIn('DEFAULT_HOST = "0.0.0.0"', launcher)
         self.assertIn("DEFAULT_PORT = 8577", launcher)
         self.assertIn("wait_for_initial_scan=False", launcher)
@@ -98,12 +105,16 @@ class LinuxPackageIntegrityTests(unittest.TestCase):
             "已删除 `start.sh`、`restart.sh` 以及 `annotation.pid` / `annotation.log` 的 nohup 托管流程",
             readme,
         )
-        self.assertIn(".env.example", readme)
-        self.assertIn(".env", readme)
-        self.assertIn("LABEL_HOST=127.0.0.1", readme)
-        self.assertIn("LABEL_PORT=8577", readme)
+        self.assertIn("config/config.example.yaml", readme)
+        self.assertIn(
+            "不会读取仓库根目录 `.env` 或任何 `.env` 作为默认配置",
+            readme,
+        )
+        self.assertIn("LABEL_HOST: 127.0.0.1", readme)
+        self.assertIn("LABEL_PORT: 8577", readme)
         self.assertIn("LABEL_ALLOWED_DATA_ROOTS", readme)
         self.assertIn("不能向整个公网开放", readme)
+        self.assertNotIn(".env.example", readme)
         self.assertNotIn("chmod +x start.sh restart.sh", readme)
         self.assertNotIn("./restart.sh", readme)
         self.assertNotIn("http://<服务器IP>:<LABEL_PORT>/", readme)

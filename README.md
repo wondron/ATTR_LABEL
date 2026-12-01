@@ -18,27 +18,22 @@
 ```bash
 cd /项目实际路径/label_mulAtti
 chmod +x build_frontend.sh
-cp -n .env.example .env
+cp -n config/config.example.yaml config/config.yaml
 
-# 编辑 .env 后，使用其中配置的 Conda 环境安装依赖
-set -a
-source ./.env
-set +a
-if [[ -n "$CONDA_ENV_NAME" ]]; then
-  "$CONDA_BASE_DIR/bin/conda" run -n "$CONDA_ENV_NAME" \
-    python -m pip install -r requirements.txt
-else
-  python3 -m pip install -r requirements.txt
-fi
+# 编辑 config/config.yaml，按需填写本机数据目录等。不要提交 config/config.yaml。
+# Python 默认使用当前环境，一般不必再配 CONDA_*。
+# 使用该文件中计划使用的同一套 Python 安装依赖，例如：
+#   conda run -n <环境名> python -m pip install -r requirements.txt
+python3 -m pip install -r requirements.txt
 
 # 安装前端依赖（日常启动不要求先构建静态产物）
 cd frontend
 npm ci
 ```
 
-推荐把 Node 装进现有 Conda 环境，不需要 root：`conda install -n <环境名> -c conda-forge "nodejs>=22"`。也可以使用系统包或 nvm，再在 `.env` 中设置 `NODE_BIN_DIR`。若 npm 官方源访问慢或不通，可在 `.env` 中加一行 `npm_config_registry=https://registry.npmmirror.com`。若仍需生成静态产物（输出到 `annotation_app/static/`，不提交到 git），可在仓库根目录运行 `./build_frontend.sh`，或在开发机执行 `cd frontend && npm ci && npm run build` 后再把整个 `annotation_app/static/` 复制到目标机器的同一位置。
+推荐把 Node 装进现有 Conda 环境，不需要 root：`conda install -n <环境名> -c conda-forge "nodejs>=22"`。也可以使用系统包或 nvm，再在 `config/config.yaml` 或进程环境中设置 `NODE_BIN_DIR`。若 npm 官方源访问慢或不通，可在 `config/config.yaml` 或进程环境中加一行 `npm_config_registry: https://registry.npmmirror.com`。`./build_frontend.sh` 与 `npm run dev` 使用相同的配置加载顺序：非空 `ENV_FILE`（必须是可读 YAML，否则以退出码 2 报错，不回退），否则只加载 `config/config.yaml`，都没有则使用代码缺省；不再读取仓库根目录 `.env`。若仍需生成静态产物（输出到 `annotation_app/static/`，不提交到 git），可在仓库根目录运行 `./build_frontend.sh`，或在开发机执行 `cd frontend && npm ci && npm run build` 后再把整个 `annotation_app/static/` 复制到目标机器的同一位置。
 
-`cd frontend && npm run dev` 会读取项目根目录的 `.env`（也可用 `ENV_FILE` 另指定），并按其中的 Conda / `PYTHON_BIN`、数据目录和端口启动 FastAPI，同时拉起 Vite。Windows 与 Linux 都使用同一条命令。`.env` 只写简单的 `KEY=value`，路径含空格时加双引号，不要在其中执行命令。
+`cd frontend && npm run dev` 会按以下顺序只加载一份配置（不合并多文件）：非空 `ENV_FILE`（指向 YAML 文件，必须存在且可读，否则以退出码 2 报错，不回退）；否则只加载 `config/config.yaml`；都没有则使用代码缺省。请把常用配置写在 `config/config.yaml`。`config/config.example.yaml` 只是模板，运行时不会读取。不会读取仓库根目录 `.env` 或任何 `.env` 作为默认配置。Windows 与 Linux 都使用同一条命令。配置文件使用扁平的 `KEY: value` YAML，可用 `#` 写注释；路径含空格时加双引号。不要把配置文件当作可执行脚本 `source`。已存在的非空环境变量优先于文件中的同名项；空字符串视为未设置。改完配置后须先结束当前 `npm run dev`（Ctrl+C）再启动，不会热加载。
 
 复制或挂载数据后，可以先做只读检查：
 
@@ -73,26 +68,24 @@ readlink -f "$PROJECT_DIR/current_label_data"
 
 ### 2. 修改服务器配置
 
-`.env` 不提交到 Git。每台服务器从模板复制一份后修改：
+`config/config.yaml` 不提交到 Git。每台设备从模板复制一份后修改：
 
 ```bash
-cp -n .env.example .env
+cp -n config/config.example.yaml config/config.yaml
 ```
 
-然后编辑 `.env`，例如：
+然后编辑 `config/config.yaml`，例如：
 
-```dotenv
-CONDA_BASE_DIR=/root/miniconda3
-CONDA_ENV_NAME=wondron
-LABEL_DATA_DIR=/实际项目路径/label_mulAtti/current_label_data
-LABEL_ALLOWED_DATA_ROOTS=/允许浏览的数据根目录
-LABEL_HOST=127.0.0.1
-LABEL_PORT=8577
+```yaml
+LABEL_DATA_DIR: /实际项目路径/label_mulAtti/current_label_data
+LABEL_ALLOWED_DATA_ROOTS: /允许浏览的数据根目录
+LABEL_HOST: 127.0.0.1
+LABEL_PORT: 8577
 ```
 
-可用 `LABEL_DATA_DIR` 指定初始数据目录，或在启动时写入 `cd frontend && npm run dev -- /本次使用的数据目录`。需要使用其他配置文件时可设置 `ENV_FILE=/其他路径/.env`。已存在的环境变量优先于 `.env` 中的同名项。
+可用 `LABEL_DATA_DIR` 指定初始数据目录，或在启动时写入 `cd frontend && npm run dev -- /本次使用的数据目录`。需要临时改用另一份文件时可设置 `ENV_FILE=/其他路径/config.yaml`（或相对仓库根的路径），该文件必须是可读的 YAML。已存在的非空环境变量优先于配置文件中的同名项。
 
-`LABEL_ALLOWED_DATA_ROOTS` 限制网页只能切换到该目录及其子目录，不要设置成 `/`。多个数据根目录使用英文冒号分隔，例如 `/data/label-tasks:/mnt/label-archive`。修改配置后请先结束当前的 `npm run dev`（Ctrl+C），再重新执行 `cd frontend && npm run dev`。Conda 环境名配置为空时，Linux 使用 `PATH` 中的 `python3`，Windows 使用 `python`；也可以用 `PYTHON_BIN` 直接指定虚拟环境或系统 Python。
+`LABEL_ALLOWED_DATA_ROOTS` 限制网页只能切换到该目录及其子目录，不要设置成 `/`。多个数据根目录使用当前平台的路径分隔符（Python 的 `os.pathsep`）：Linux 用冒号 `:`，例如 `/data/label-tasks:/mnt/label-archive`；Windows 用分号 `;`，例如 `D:\label-tasks;E:\label-archive`。修改配置后请先结束当前的 `npm run dev`（Ctrl+C），再重新执行 `cd frontend && npm run dev`。Python 默认使用当前环境：Windows 使用 `PATH` 中的 `python`，其他系统使用 `python3`。不必先填写 `CONDA_*` 才能启动。也可用 `PYTHON_BIN` 直接指定解释器；`CONDA_BASE_DIR` / `CONDA_ENV_NAME` 仅在显式配置时才会用于解析，模板默认不启用。
 
 ### 3. 启动服务
 
@@ -142,7 +135,7 @@ curl -fsS http://127.0.0.1:8577/api/v1/config | python3 -m json.tool
 
 切换只对当前浏览器会话生效：不同电脑或不同浏览器可以各自选择目录，互不影响。同一浏览器中的多个标签页会共享选择；其中一个标签页切换后，其他旧标签页会停止读写并提示刷新，防止写入错误目录。
 
-网页切换不会修改 `current_label_data` 软链接或 `.env`，所以新浏览器会话或服务重启后会回到配置的初始目录。需要让新目录长期作为默认值时，请使用下面的命令行方式更新软链接。
+网页切换不会修改 `current_label_data` 软链接或 `config/config.yaml`，所以新浏览器会话或服务重启后会回到配置的初始目录。需要让新目录长期作为默认值时，请使用下面的命令行方式更新软链接。
 
 也可以在服务器命令行更新软链接并重启服务：
 
@@ -180,11 +173,11 @@ http://127.0.0.1:5173/
 
 Vite 默认只监听本机 `127.0.0.1:5173`，后端默认是 `127.0.0.1:8577`，与现有 `/api` 代理一致。请把 `LABEL_PORT` 保持为 `8577`，除非同时修改 `frontend/vite.config.ts` 中的代理目标。
 
-确认 `.env` 中包含与此一致的监听配置（若未设置，`npm run dev` 也使用这些默认值）：
+确认 `config/config.yaml` 中包含与此一致的监听配置（若未设置，`npm run dev` 也使用这些运行时缺省）：
 
-```text
-LABEL_HOST=127.0.0.1
-LABEL_PORT=8577
+```yaml
+LABEL_HOST: 127.0.0.1
+LABEL_PORT: 8577
 ```
 
 配置修改后，先用 Ctrl+C 结束当前进程，再执行 `cd frontend && npm run dev`。
@@ -217,7 +210,7 @@ cd frontend
 npm run dev -- /data/label-data
 ```
 
-没有传数据目录时，默认使用本工具包中的空目录 `10-temp_label`，或 `.env` 中的 `LABEL_DATA_DIR`：
+没有传数据目录时，默认使用本工具包中的空目录 `10-temp_label`（运行时缺省），或已加载的配置文件中的 `LABEL_DATA_DIR`：
 
 ```bash
 cd frontend
@@ -232,19 +225,19 @@ http://127.0.0.1:5173/
 
 Windows 与 Linux 都使用同一条 `cd frontend && npm run dev` 命令。请在运行该命令的机器上打开 5173 端口。
 
-`.env` 配置项与额外环境变量：
+`config/config.yaml` 配置项与额外环境变量。下表「运行时缺省」是文件与进程环境都未设置时的代码缺省。Python 默认使用当前环境，模板不再填写 Conda 安装路径或环境名。
 
-| 变量 | 默认值 | 说明 |
+| 变量 | 运行时缺省 | 说明 |
 | --- | --- | --- |
-| `ENV_FILE` | `.env` | 可指定其他 `.env` 文件 |
-| `CONDA_BASE_DIR` | `/root/miniconda3` | Conda 安装目录 |
-| `CONDA_ENV_NAME` | `wondron` | Conda 环境名；配置为空时，Linux 使用 `PATH` 中的 `python3`，Windows 使用 `python` |
-| `PYTHON_BIN` | 由 Conda 配置解析 | 直接指定 Python 时优先于 Conda 配置 |
-| `NODE_BIN_DIR` | 空（使用 PATH 或 Conda 环境中的 node） | 可选，指定 Node 可执行文件所在目录，供 `./build_frontend.sh` 使用 |
+| `ENV_FILE` | 未设置时仅尝试 `config/config.yaml`，没有则走代码缺省 | 显式指定要加载的 YAML 配置文件（相对路径相对仓库根）。非空时只加载该文件，不存在或不可读则以退出码 2 报错，不回退 |
+| `CONDA_BASE_DIR` | 空 | 完全可选的 Conda 安装目录。仅当显式设置了非空 `CONDA_ENV_NAME` 时才需要且必须非空；不是启动前必填项。模板默认不启用 |
+| `CONDA_ENV_NAME` | 空；此时默认使用当前环境（Windows 为 `PATH` 中的 `python`，其他系统为 `python3`） | 完全可选的 Conda 环境名。未设置时不走 Conda 解析，不是启动前必填项。模板默认不启用 |
+| `PYTHON_BIN` | 空，再走当前环境（Windows `python`，其他系统 `python3`） | 可选，直接指定 Python 解释器。若同时显式配置了 `CONDA_*`，`PYTHON_BIN` 仍优先 |
+| `NODE_BIN_DIR` | 空（使用 PATH 或已配置 Conda 环境中的 node） | 可选，指定 Node 可执行文件所在目录。`npm run dev` 与 `./build_frontend.sh` 都从 YAML 或进程环境读取 |
 | `LABEL_DATA_DIR` | `10-temp_label` | 未向 `npm run dev` 传入数据目录参数时使用的目录 |
-| `LABEL_HOST` | `127.0.0.1` | FastAPI 监听地址；`npm run dev` 默认本机回环，以配合 Vite 代理 |
+| `LABEL_HOST` | 仅 `npm run dev` 为 `127.0.0.1`；直接运行 `run_annotation_ui.py` 时启动器默认 `0.0.0.0`，且不读配置文件 | FastAPI 监听地址；开发启动默认本机回环，以配合 Vite 代理 |
 | `LABEL_PORT` | `8577` | FastAPI 端口；须与 `frontend/vite.config.ts` 中的 `/api` 代理目标一致 |
-| `LABEL_ALLOWED_DATA_ROOTS` | 空（仅初始目录） | 网页允许切换的数据根目录；多个路径用 `:` 分隔。不要设置为 `/` |
+| `LABEL_ALLOWED_DATA_ROOTS` | 空（仅允许初始数据目录） | 网页允许切换的数据根目录；多个路径用当前平台的 `os.pathsep` 分隔（Linux `:`，Windows `;`）。不要设置为 `/` |
 | `LABEL_WATCH_INTERVAL` | `2` | 目录校准间隔（秒），即新照片最迟出现在列表中的大致延迟；调小会增加 CPU 占用 |
 
 后端入口仍是仓库根目录的 `run_annotation_ui.py`，由 `npm run dev` 调用，不要把后端逻辑搬到 Node。如需单独调试后端（不启动 Vite，也没有 `/api` 代理），可以运行：
