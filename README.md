@@ -332,7 +332,7 @@ python3 -m pip install -r requirements.txt
 ./restart.sh
 ```
 
-开发验证：`python3 -m unittest discover -s tests -v`，以及 `node --test tests/test_frontend.cjs tests/test_shooting_plan_frontend.cjs`。
+开发验证：`python3 -m unittest discover -s tests -v`，以及在 `frontend/` 目录下执行 `npm run test`。
 
 ## 标注文件格式
 

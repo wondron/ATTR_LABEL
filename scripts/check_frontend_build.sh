@@ -11,7 +11,7 @@ if [[ ! -f "${INDEX_FILE}" ]]; then
 fi
 
 if git -C "${PROJECT_DIR}" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  expected="$(git -C "${PROJECT_DIR}" rev-parse HEAD:frontend 2>/dev/null || true)"
+  expected="$(git -C "${PROJECT_DIR}" rev-parse --verify HEAD:frontend 2>/dev/null || true)"
   if [[ -n "${expected}" ]]; then
     actual=""
     if [[ -f "${BUILD_INFO}" ]]; then
