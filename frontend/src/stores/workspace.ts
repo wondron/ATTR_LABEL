@@ -14,6 +14,12 @@ import {
   type AnnotationDraft,
 } from '@/domain/annotations'
 import { imageKey } from '@/domain/images'
+import {
+  scheduleSilentImageSync,
+  setImageEventActions,
+  startImageRealtimeSync,
+  stopImageRealtimeSync,
+} from '@/composables/useImageEvents'
 import { changeZoom, fitImage } from '@/composables/useZoom'
 import { useEditorStore } from './editor'
 import { useGuardsStore } from './guards'
@@ -114,6 +120,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
           loadPreview(editor.currentImage, true)
         }
       }, 300 * retries)
+      scheduleSilentImageSync({ delay: 0 })
       return
     }
     editor.viewerLoadingHidden = true
@@ -287,6 +294,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         && currentGeneration != null
         && currentGeneration !== session.directoryGeneration
       ) {
+        markDirectoryStale(health)
         return
       }
       session.setServiceStatus('online', '服务正常')
@@ -295,14 +303,63 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
   }
 
+  function dataDirFrom(detail: unknown): string {
+    if (!detail || typeof detail !== 'object') return ''
+    const record = detail as Record<string, unknown>
+    if (typeof record.data_dir === 'string' && record.data_dir) return record.data_dir
+    const nested = record.detail
+    if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
+      const dir = (nested as Record<string, unknown>).data_dir
+      if (typeof dir === 'string') return dir
+    }
+    return ''
+  }
+
+  function markDirectoryStale(detail?: unknown): void {
+    const wasStale = session.stale
+    session.markStale(detail)
+    stopImageRealtimeSync()
+    const dialog = document.getElementById('dataDirectoryDialog')
+    if (dialog instanceof HTMLDialogElement && dialog.open) {
+      try {
+        dialog.close()
+      } catch {
+        /* already closing */
+      }
+    }
+    editor.setAnnotationState('error', '目录已切换')
+    editor.setSaveState('error', '当前页面已过期，不会读取或保存到其他目录')
+    editor.setBanner(
+      'warning',
+      '数据目录已在其他页面切换',
+      '当前表单内容仍保留，但不能继续保存。请点击“切换文件夹”重新选择，或刷新页面。',
+    )
+    if (!wasStale) {
+      const dataDir = dataDirFrom(detail)
+      toasts.show(
+        '当前页面已停止读写',
+        dataDir ? `服务当前使用：${dataDir}` : '请重新选择文件夹或刷新页面。',
+        'warning',
+        9000,
+      )
+    }
+  }
+
   async function initialise(): Promise<void> {
     setGenerationHooks({
       getDirectoryGeneration: () => session.directoryGeneration,
-      markStale: (detail) => session.markStale(detail),
+      markStale: (detail) => markDirectoryStale(detail),
+    })
+    setImageEventActions({
+      clearCurrentImage,
+      selectImage,
+      loadPreview,
+      markDirectoryStale,
     })
     applyDraft(createEmptyAnnotations(session.config), false)
     await loadConfig()
     await loadImages()
+    startImageRealtimeSync()
     void checkHealth()
   }
 
@@ -612,8 +669,16 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     // Deletion is implemented in M5.
   }
 
+  setImageEventActions({
+    clearCurrentImage,
+    selectImage,
+    loadPreview,
+    markDirectoryStale,
+  })
+
   return {
     initialise,
+    markDirectoryStale,
     loadConfig,
     loadImages,
     checkHealth,

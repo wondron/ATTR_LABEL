@@ -202,7 +202,9 @@ export function installTestDoubles(
     downloads,
     restore: restoreStubs,
     tick: async (milliseconds: number) => {
-      await vi.advanceTimersByTimeAsync(milliseconds)
+      // Vitest fake timers skip deadlines at exactly now+ms. Advance one extra
+      // millisecond so they fire the same way as the legacy helper (due <= now).
+      await vi.advanceTimersByTimeAsync(milliseconds > 0 ? milliseconds + 1 : 0)
       await flush()
     },
   }

@@ -32,6 +32,7 @@ export type MountedApp = TestDoubles & {
   select: (id: string) => Promise<void>
   edit: (value: string) => void
   key: (key: string, target?: EventTarget, extra?: Record<string, boolean>) => KeyboardEvent
+  sync: () => Promise<void>
 }
 
 export async function settle(): Promise<void> {
@@ -99,6 +100,16 @@ export async function createApp(
       }
       target.dispatchEvent(event)
       return event
+    },
+    async sync() {
+      const live = [...this.sources].reverse().find((source) => !source.closed)
+      if (!live) throw new Error('missing live event source')
+      live.dispatchEvent(
+        new MessageEvent('image-created', {
+          data: JSON.stringify({ type: 'image-created', directory_generation: 0 }),
+        }),
+      )
+      await this.tick(100)
     },
     restore() {
       wrapper.unmount()
