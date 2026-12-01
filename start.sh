@@ -46,6 +46,8 @@ fi
 [[ -d "${DATA_DIR}" ]] || die "数据目录不存在：${DATA_DIR}"
 command -v "${PYTHON_BIN}" >/dev/null 2>&1 || die "找不到 Python：${PYTHON_BIN}"
 
+bash "${PROJECT_DIR}/scripts/check_frontend_build.sh"
+
 exec "${PYTHON_BIN}" "${PROJECT_DIR}/run_annotation_ui.py" \
   --data-dir "${DATA_DIR}" \
   --host "${HOST}" \

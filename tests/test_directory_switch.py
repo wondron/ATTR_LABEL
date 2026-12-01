@@ -12,8 +12,17 @@ if str(PACKAGE_ROOT) not in sys.path:
 from fastapi.testclient import TestClient
 from PIL import Image
 
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from annotation_app.config import MISSING_REVISION
 from annotation_app.main import CLIENT_SESSION_COOKIE, create_app
+from frontend_build_fixture import (
+    MISSING_FRONTEND_HINT,
+    write_fake_frontend_build,
+    assert_page_and_hashed_asset,
+    INDEX_ASSET_PATH,
+)
 
 
 def switch_payload(path: Path | str, generation: int = 0) -> dict[str, object]:
@@ -297,26 +306,34 @@ class LinuxDirectorySwitchTests(unittest.TestCase):
 
     def test_frontend_contains_server_path_dialog(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            with TestClient(create_app(temporary)) as client:
-                html = client.get("/").text
-                script_response = client.get("/static/app.js")
-                script = script_response.text
+            root = Path(temporary)
+            static_dir = write_fake_frontend_build(root / "fake-static")
+            with TestClient(create_app(root / "data", static_dir=static_dir)) as client:
+                assert_page_and_hashed_asset(
+                    self,
+                    client,
+                    "/",
+                    INDEX_ASSET_PATH,
+                    expected_text='id="app"',
+                )
 
-                self.assertEqual(client.get("/").headers["cache-control"], "no-store, max-age=0")
-                self.assertEqual(script_response.headers["cache-control"], "no-store, max-age=0")
-
-        for element_id in (
-            "dataDirectoryDialog",
-            "dataDirectoryForm",
-            "dataDirectoryPathInput",
-            "dataDirectoryError",
-            "confirmDataDirectoryButton",
-        ):
-            self.assertIn(f'id="{element_id}"', html)
-        self.assertIn('apiRequest("/data-directory/select"', script)
-        self.assertIn("directory_generation: state.directorySwitchGeneration", script)
-        self.assertNotIn("webkitdirectory", html + script)
-        self.assertRegex(html, r'<script src="/static/app\.js\?v=[^"]+" defer></script>')
+    def test_empty_static_dir_returns_503_with_build_hint(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            empty_static = root / "empty-static"
+            empty_static.mkdir()
+            (root / "data").mkdir()
+            with TestClient(
+                create_app(root / "data", static_dir=empty_static)
+            ) as client:
+                for path in ("/", "/shooting-plan"):
+                    page = client.get(path)
+                    self.assertEqual(page.status_code, 503, path)
+                    self.assertIn(MISSING_FRONTEND_HINT, page.text)
+                    self.assertEqual(
+                        page.headers["cache-control"],
+                        "no-store, max-age=0",
+                    )
 
     def test_empty_allowed_roots_are_restricted_to_initial_directory(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -575,53 +592,16 @@ class LinuxDirectoryBrowserTests(unittest.TestCase):
 
     def test_frontend_contains_clickable_server_directory_browser(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            with TestClient(create_app(temporary)) as client:
-                html = client.get("/").text
-                script = client.get("/static/app.js").text
-
-        for element_id in (
-            "dataDirectoryDialog",
-            "dataDirectoryForm",
-            "dataDirectoryPathInput",
-            "dataDirectoryGoButton",
-            "dataDirectoryUpButton",
-            "dataDirectoryRefreshButton",
-            "dataDirectoryBreadcrumbs",
-            "dataDirectoryList",
-            "dataDirectoryLoading",
-            "dataDirectoryEmpty",
-            "selectedDataDirectoryText",
-            "allowedDataRootsText",
-            "dataDirectoryError",
-            "cancelDataDirectoryButton",
-            "cancelDataDirectoryIcon",
-            "confirmDataDirectoryButton",
-            "confirmDataDirectoryButtonText",
-        ):
-            self.assertIn(f'id="{element_id}"', html)
-
-        for function_name in (
-            "openDataDirectoryDialog",
-            "browseDataDirectories",
-            "browseEnteredDataDirectory",
-            "renderDirectoryBreadcrumbs",
-            "renderDirectoryList",
-            "selectDataDirectory",
-            "chooseDataDirectory",
-        ):
-            self.assertIn(f"function {function_name}", script)
-
-        self.assertIn('apiRequest(`/data-directories?', script)
-        self.assertIn('params.set("directory_generation"', script)
-        self.assertIn('headers: { "X-Requested-With": "annotation-ui" }', script)
-        self.assertIn('button.className = "directory-browser-item"', script)
-        self.assertIn("button.dataset.path", script)
-        self.assertIn('button.addEventListener("click"', script)
-        self.assertIn('button.addEventListener("dblclick"', script)
-        self.assertIn('className = "directory-breadcrumb"', script)
-        self.assertIn("state.directoryBrowseParentPath", script)
-        self.assertIn("state.directorySelectedPath", script)
-        self.assertNotIn("webkitdirectory", html + script)
+            root = Path(temporary)
+            static_dir = write_fake_frontend_build(root / "fake-static")
+            with TestClient(create_app(root / "data", static_dir=static_dir)) as client:
+                assert_page_and_hashed_asset(
+                    self,
+                    client,
+                    "/",
+                    INDEX_ASSET_PATH,
+                    expected_text='id="app"',
+                )
 
 
 if __name__ == "__main__":

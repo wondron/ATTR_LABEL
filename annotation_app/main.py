@@ -522,7 +522,9 @@ def create_app(
     *,
     allowed_data_roots: tuple[str | Path, ...] | None = None,
     wait_for_initial_scan: bool = True,
+    static_dir: str | Path | None = None,
 ) -> FastAPI:
+    resolved_static_dir = Path(static_dir) if static_dir is not None else STATIC_DIR
     initial_repository = AnnotationRepository(data_dir or DEFAULT_DATA_DIR)
     if allowed_data_roots is None:
         resolved_allowed_roots = _configured_allowed_data_roots()
@@ -694,12 +696,20 @@ def create_app(
     ) -> Response:
         """避免升级后浏览器继续运行与后端不兼容的旧前端文件。"""
         response = await call_next(request)
-        if (
-            request.url.path == "/"
-            or request.url.path == "/shooting-plan"
-            or request.url.path.startswith("/static/")
-            or request.url.path.startswith("/api/v1/shooting-plan")
-            or request.url.path == "/api/v1/data-directories"
+        path = request.url.path
+        if path.startswith("/static/assets/"):
+            response.headers["Cache-Control"] = (
+                "public, max-age=31536000, immutable"
+            )
+            for header_name in ("Pragma", "Expires"):
+                if header_name in response.headers:
+                    del response.headers[header_name]
+        elif (
+            path == "/"
+            or path == "/shooting-plan"
+            or path.startswith("/static/")
+            or path.startswith("/api/v1/shooting-plan")
+            or path == "/api/v1/data-directories"
         ):
             response.headers["Cache-Control"] = "no-store, max-age=0"
             response.headers["Pragma"] = "no-cache"
@@ -1424,23 +1434,34 @@ def create_app(
             "data_dir_searchable": searchable,
         }
 
-    @app.get("/shooting-plan", include_in_schema=False, response_model=None)
-    async def shooting_plan_page() -> Response:
-        return FileResponse(STATIC_DIR / "shooting-plan.html", media_type="text/html")
-
-    @app.get("/", include_in_schema=False, response_model=None)
-    async def index() -> Response:
-        index_path = STATIC_DIR / "index.html"
-        if index_path.is_file():
-            return FileResponse(index_path, media_type="text/html")
+    def missing_frontend_page() -> HTMLResponse:
         return HTMLResponse(
-            "<h1>标注前端尚未安装</h1><p>请确认 annotation_app/static/index.html 存在。</p>",
+            (
+                "<!DOCTYPE html><html lang=\"zh-CN\"><head>"
+                "<meta charset=\"utf-8\"><title>前端尚未构建</title></head><body>"
+                "<p>前端尚未构建，请在服务器上运行 ./build_frontend.sh 后刷新页面。</p>"
+                "</body></html>"
+            ),
             status_code=503,
         )
 
+    def frontend_page(filename: str) -> Response:
+        page_path = resolved_static_dir / filename
+        if page_path.is_file():
+            return FileResponse(page_path, media_type="text/html")
+        return missing_frontend_page()
+
+    @app.get("/shooting-plan", include_in_schema=False, response_model=None)
+    async def shooting_plan_page() -> Response:
+        return frontend_page("shooting-plan.html")
+
+    @app.get("/", include_in_schema=False, response_model=None)
+    async def index() -> Response:
+        return frontend_page("index.html")
+
     app.mount(
         "/static",
-        StaticFiles(directory=str(STATIC_DIR), check_dir=False),
+        StaticFiles(directory=str(resolved_static_dir), check_dir=False),
         name="static",
     )
     return app

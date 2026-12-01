@@ -8,6 +8,7 @@
 
 - Linux
 - Python 3.10 或更高版本（推荐 Python 3.11）
+- Node.js 22 或更高版本（用于构建前端；可装进现有 Conda 环境）
 - 浏览器
 
 ## 安装
@@ -16,7 +17,7 @@
 
 ```bash
 cd /项目实际路径/label_mulAtti
-chmod +x start.sh restart.sh
+chmod +x start.sh restart.sh build_frontend.sh
 cp -n .env.example .env
 
 # 编辑 .env 后，使用其中配置的 Conda 环境安装依赖
@@ -29,9 +30,14 @@ if [[ -n "$CONDA_ENV_NAME" ]]; then
 else
   python3 -m pip install -r requirements.txt
 fi
+
+# 构建前端（产物输出到 annotation_app/static/，不提交到 git）
+./build_frontend.sh
 ```
 
-`start.sh` 和 `restart.sh` 都会读取项目根目录的 `.env`，并使用配置的 Conda 环境。`restart.sh` 通过 `nohup` 在后台运行服务，SSH 断开后进程仍会继续运行。
+推荐把 Node 装进现有 Conda 环境，不需要 root：`conda install -n <环境名> -c conda-forge "nodejs>=22"`。也可以使用系统包或 nvm，再在 `.env` 中设置 `NODE_BIN_DIR`。若 npm 官方源访问慢或不通，可在 `.env` 中加一行 `npm_config_registry=https://registry.npmmirror.com`。服务器无法安装 Node 时，可在开发机检出同一提交后运行 `cd frontend && npm ci && npm run build`，再把整个 `annotation_app/static/` 复制到服务器的同一位置。
+
+`start.sh` 和 `restart.sh` 都会读取项目根目录的 `.env`，并使用配置的 Conda 环境。`restart.sh` 通过 `nohup` 在后台运行服务，SSH 断开后进程仍会继续运行。启动前会检查前端构建；尚未构建或与当前代码不一致时打印警告，服务仍会照常启动。
 
 复制或挂载数据后，可以先做只读检查：
 
@@ -89,10 +95,12 @@ LABEL_PORT=8577
 
 ### 3. 使用 nohup 启动或重启
 
-使用包内的 `restart.sh` 停止旧进程并通过 `nohup` 后台启动：
+部署时先拉取代码并构建前端，再使用包内的 `restart.sh` 停止旧进程并通过 `nohup` 后台启动：
 
 ```bash
 cd /项目实际路径/label_mulAtti
+git pull
+./build_frontend.sh
 ./restart.sh
 ```
 
@@ -221,6 +229,7 @@ http://<服务器IP>:<LABEL_PORT>/
 | `CONDA_BASE_DIR` | `/root/miniconda3` | Conda 安装目录 |
 | `CONDA_ENV_NAME` | `wondron` | Conda 环境名；配置为空时使用 `PATH` 中的 `python3` |
 | `PYTHON_BIN` | 由 Conda 配置解析 | 直接指定 Python 时优先于 Conda 配置 |
+| `NODE_BIN_DIR` | 空（使用 PATH 或 Conda 环境中的 node） | 可选，指定 Node 可执行文件所在目录，供 `./build_frontend.sh` 使用 |
 | `LABEL_DATA_DIR` | `10-temp_label` | 未传第一个参数时使用的数据目录 |
 | `LABEL_HOST` | `0.0.0.0` | 监听所有服务器网卡，供其他电脑连接 |
 | `LABEL_PORT` | `8577` | 服务端口 |

@@ -13,17 +13,28 @@ PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 if str(PACKAGE_ROOT) not in sys.path:
     sys.path.insert(0, str(PACKAGE_ROOT))
 
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from annotation_app.config import ACCESSORY_TYPES, CONTAINER_TYPES
 from annotation_app.main import create_app
 from annotation_app.watcher import DirectorySyncService
+from frontend_build_fixture import (
+    SHOOTING_PLAN_ASSET_PATH,
+    assert_page_and_hashed_asset,
+    write_fake_frontend_build,
+)
 
 
 class ShootingPlanApiTests(unittest.TestCase):
     def setUp(self) -> None:
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
-        self.root = Path(temporary.name)
-        self.app = create_app(self.root)
+        temp_root = Path(temporary.name)
+        self.root = temp_root / "data"
+        self.root.mkdir()
+        self.static_dir = write_fake_frontend_build(temp_root / "fake-static")
+        self.app = create_app(self.root, static_dir=self.static_dir)
         # These endpoints are independent of the annotation-directory lifecycle.
         self.client = TestClient(self.app)
         self.addCleanup(self.client.close)
@@ -54,15 +65,13 @@ class ShootingPlanApiTests(unittest.TestCase):
             new=AsyncMock(side_effect=AssertionError("不应启动标注目录扫描")),
         ):
             page = self.client.get("/shooting-plan")
-            self.assertEqual(page.status_code, 200)
-            self.assertIn("拍摄计划", page.text)
-            self.assertIn("no-store", page.headers.get("cache-control", ""))
-            for name in ("shooting-plan.css", "shooting-plan.js"):
-                response = self.client.get(f"/static/{name}")
-                self.assertEqual(response.status_code, 200, name)
-                self.assertIn(
-                    "no-store", response.headers.get("cache-control", ""), name
-                )
+            assert_page_and_hashed_asset(
+                self,
+                self.client,
+                "/shooting-plan",
+                SHOOTING_PLAN_ASSET_PATH,
+                expected_text="拍摄计划",
+            )
             self.assertNotIn("set-cookie", page.headers)
             self.assertEqual(len(self.app.state.client_sessions), 0)
 

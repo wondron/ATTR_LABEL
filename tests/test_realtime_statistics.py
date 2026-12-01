@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import re
 import stat
 import sys
 import tempfile
@@ -17,11 +16,19 @@ if str(PACKAGE_ROOT) not in sys.path:
 from fastapi.testclient import TestClient
 from PIL import Image
 
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from annotation_app.config import MISSING_REVISION
 from annotation_app.main import create_app
 from annotation_app.models import AnnotationValues
 from annotation_app.repository import AnnotationRepository
 from annotation_app.watcher import DirectorySyncService
+from frontend_build_fixture import (
+    INDEX_ASSET_PATH,
+    assert_page_and_hashed_asset,
+    write_fake_frontend_build,
+)
 
 
 def sample_annotations(food_name: str = "包子") -> dict[str, object]:
@@ -116,13 +123,20 @@ class LinuxStatisticsTests(unittest.TestCase):
 
     def test_statistics_and_frontend_realtime_contract(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            data_dir = Path(temporary).resolve()
+            root = Path(temporary).resolve()
+            data_dir = root / "data"
+            data_dir.mkdir()
             for name in ("a.jpg", "b.jpg", "c.jpg"):
                 Image.new("RGB", (8, 8), "red").save(data_dir / name)
             (data_dir / "b.json").write_text("{invalid", encoding="utf-8")
 
+            static_dir = write_fake_frontend_build(root / "fake-static")
             with TestClient(
-                create_app(data_dir, allowed_data_roots=(data_dir,))
+                create_app(
+                    data_dir,
+                    allowed_data_roots=(data_dir,),
+                    static_dir=static_dir,
+                )
             ) as client:
                 saved = client.put(
                     "/api/v1/annotation",
@@ -198,29 +212,17 @@ class LinuxStatisticsTests(unittest.TestCase):
                     "data_directory_changed",
                 )
 
-                html = client.get("/").text
-                script = client.get("/static/app.js").text
-                directory_css = client.get("/static/directory-browser.css")
-                self.assertEqual(directory_css.status_code, 200)
-                self.assertEqual(
-                    directory_css.headers["cache-control"],
-                    "no-store, max-age=0",
+                assert_page_and_hashed_asset(
+                    self,
+                    client,
+                    "/",
+                    INDEX_ASSET_PATH,
+                    expected_text='id="app"',
                 )
                 routes = {route.path for route in client.app.routes}
 
             self.assertIn("/api/v1/statistics", routes)
             self.assertIn("/api/v1/image-events", routes)
-            self.assertIn('id="openStatisticsButton"', html)
-            self.assertIn('id="statisticsDialog"', html)
-            self.assertIn('id="dataDirectoryDialog"', html)
-            self.assertIn("new window.EventSource", script)
-            self.assertIn('withDirectoryGeneration("/statistics")', script)
-            self.assertIn("function openDataDirectoryDialog", script)
-            self.assertIn("function browseDataDirectories", script)
-
-            referenced_ids = set(re.findall(r'byId\("([^"]+)"\)', script))
-            html_ids = set(re.findall(r'\bid="([^"]+)"', html))
-            self.assertEqual(referenced_ids - html_ids, set())
 
 
 class DirectorySyncServiceTests(unittest.TestCase):

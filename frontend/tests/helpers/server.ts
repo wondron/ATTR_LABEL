@@ -1,0 +1,209 @@
+import { vi } from 'vitest'
+import { flush } from './flush'
+import { FakeEventSource, installBrowserStubs, type DownloadRecord } from './stubs'
+
+export type ImageItem = {
+  id: string
+  image_id: string
+  name: string
+  annotated: boolean
+  annotation_exists: boolean
+  annotation_valid: boolean | null
+  size: number
+  modified_at: string
+  annotations?: Record<string, unknown>
+}
+
+export type RecordedRequest = {
+  path: string
+  params: URLSearchParams
+  method: string
+  options: RequestInit
+}
+
+export type FakeServer = {
+  images: ImageItem[]
+  confirm: boolean
+  handler: ((request: RecordedRequest) => Response | Promise<Response> | undefined) | null
+}
+
+export type ConfigOverrides = Record<string, unknown>
+
+export function image(name: string, annotated = false): ImageItem {
+  return {
+    id: name,
+    image_id: name,
+    name,
+    annotated,
+    annotation_exists: annotated,
+    annotation_valid: annotated ? true : null,
+    size: 128,
+    modified_at: '2026-09-05T08:00:00',
+  }
+}
+
+export function listPayload(items: ImageItem[]) {
+  const labeled = items.filter((item) => item.annotated).length
+  return {
+    items: items.map((item) => ({ ...item })),
+    directory_generation: 0,
+    summary: {
+      total: items.length,
+      labeled,
+      unlabeled: items.length - labeled,
+      invalid: 0,
+    },
+  }
+}
+
+export function jsonResponse(
+  payload: unknown,
+  status = 200,
+  headers: Record<string, string> = {},
+): Response {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { 'content-type': 'application/json', ...headers },
+  })
+}
+
+export function createFakeServer(
+  initial: ImageItem[] = [image('第一张.jpg'), image('第二张.jpg')],
+): FakeServer {
+  return {
+    images: initial.map((item) => ({ ...item })),
+    confirm: true,
+    handler: null,
+  }
+}
+
+async function defaultHandle(
+  server: FakeServer,
+  request: RecordedRequest,
+  config: ConfigOverrides,
+): Promise<Response> {
+  if (request.path.endsWith('/config')) {
+    return jsonResponse({ directory_generation: 0, data_dir: '/data/当前文件夹', ...config })
+  }
+  if (request.path.endsWith('/health')) {
+    return jsonResponse({ directory_generation: 0 })
+  }
+  if (request.path.endsWith('/images')) {
+    return jsonResponse(listPayload(server.images))
+  }
+  if (request.path.endsWith('/annotation')) {
+    const item = server.images.find((entry) => entry.id === request.params.get('image_id'))
+    if (request.method === 'PUT') {
+      const body = JSON.parse(String(request.options.body)) as {
+        annotations?: Record<string, unknown>
+      }
+      const annotations = body.annotations ?? {}
+      if (item) {
+        Object.assign(item, {
+          annotated: true,
+          annotation_exists: true,
+          annotation_valid: true,
+          annotations,
+        })
+      }
+      return jsonResponse({ exists: true, revision: 'revision-2', document: { annotations } })
+    }
+    return jsonResponse({
+      exists: Boolean(item?.annotated),
+      revision: item?.annotated ? 'revision-1' : '__missing__',
+      document: { annotations: item?.annotations ?? { food_name: '已保存的包子' } },
+    })
+  }
+  if (request.path.endsWith('/image') && request.method === 'DELETE') {
+    server.images = server.images.filter((entry) => entry.id !== request.params.get('image_id'))
+    return jsonResponse({
+      image_exists: false,
+      annotation_exists: false,
+      directory_generation: 0,
+    })
+  }
+  if (request.path.endsWith('/statistics')) {
+    const ids =
+      request.method === 'POST'
+        ? new Set(
+            (JSON.parse(String(request.options.body)) as { image_ids?: string[] }).image_ids ?? [],
+          )
+        : null
+    const items = ids ? server.images.filter((entry) => ids.has(entry.id)) : server.images
+    const summary = listPayload(items).summary
+    summary.invalid = items.filter((entry) => entry.annotation_valid === false).length
+    return jsonResponse({
+      directory_generation: 0,
+      summary: { ...summary, valid: summary.labeled - summary.invalid },
+      fields: [],
+    })
+  }
+  throw new Error(`Unexpected request: ${request.method} ${request.path}`)
+}
+
+export type TestDoubles = {
+  server: FakeServer
+  requests: RecordedRequest[]
+  confirms: string[]
+  sources: FakeEventSource[]
+  downloads: DownloadRecord[]
+  restore: () => void
+  tick: (milliseconds: number) => Promise<void>
+}
+
+export function installTestDoubles(
+  initial?: ImageItem[],
+  config: ConfigOverrides = {},
+): TestDoubles {
+  const server = createFakeServer(initial)
+  const requests: RecordedRequest[] = []
+  const confirms: string[] = []
+  const sources: FakeEventSource[] = []
+  const downloads: DownloadRecord[] = []
+
+  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const url =
+      typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+    const parsed = new URL(url, 'http://annotation.test')
+    const method = (
+      init?.method ??
+      (typeof input === 'object' && !(input instanceof URL) ? input.method : 'GET') ??
+      'GET'
+    ).toUpperCase()
+    const request: RecordedRequest = {
+      path: parsed.pathname,
+      params: parsed.searchParams,
+      method,
+      options: init ?? {},
+    }
+    requests.push(request)
+    if (server.handler) {
+      const handled = await server.handler(request)
+      if (handled !== undefined) {
+        return handled
+      }
+    }
+    return defaultHandle(server, request, config)
+  }) as typeof fetch
+
+  const restoreStubs = installBrowserStubs({
+    fetchImpl,
+    confirmValue: () => server.confirm,
+    confirms,
+    sources,
+    downloads,
+  })
+
+  return {
+    server,
+    requests,
+    confirms,
+    sources,
+    downloads,
+    restore: restoreStubs,
+    tick: async (milliseconds: number) => {
+      await vi.advanceTimersByTimeAsync(milliseconds)
+      await flush()
+    },
+  }
+}

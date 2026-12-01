@@ -5,3 +5,6 @@ annotation.pid
 .vscode/
 .env
 .nfs*
+annotation_app/static/
+frontend/node_modules/
+sample-data/

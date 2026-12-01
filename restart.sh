@@ -107,6 +107,8 @@ fi
 export ENV_FILE LABEL_DATA_DIR="${DATA_DIR}" LABEL_HOST LABEL_PORT
 export PYTHONUNBUFFERED=1
 
+bash "${PROJECT_DIR}/scripts/check_frontend_build.sh"
+
 {
   echo
   echo "[$(date '+%F %T')] restart.sh 启动服务"

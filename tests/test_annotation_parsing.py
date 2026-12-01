@@ -80,9 +80,9 @@ class AnnotationParsingTests(unittest.TestCase):
         self.assertEqual(annotations.accessory_type, ["小炸篮"])
         self.assertIn("小炸篮", ACCESSORY_TYPES)
 
-        frontend = (PACKAGE_ROOT / "annotation_app" / "static" / "app.js").read_text(
-            encoding="utf-8"
-        )
+        frontend = (
+            PACKAGE_ROOT / "frontend" / "src" / "domain" / "fields.ts"
+        ).read_text(encoding="utf-8")
         self.assertIn("小炸篮", frontend)
 
 

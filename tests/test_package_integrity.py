@@ -22,13 +22,17 @@ class LinuxPackageIntegrityTests(unittest.TestCase):
             "annotation_app/main.py",
             "annotation_app/statistics.py",
             "annotation_app/watcher.py",
-            "annotation_app/static/index.html",
-            "annotation_app/static/app.js",
-            "annotation_app/static/styles.css",
-            "annotation_app/static/directory-browser.css",
+            "frontend/package.json",
+            "frontend/package-lock.json",
+            "frontend/index.html",
+            "frontend/shooting-plan.html",
+            "build_frontend.sh",
+            "scripts/check_frontend_build.sh",
         )
         missing = [name for name in required_files if not (PACKAGE_ROOT / name).is_file()]
         self.assertEqual(missing, [])
+        gitignore = (PACKAGE_ROOT / ".gitignore").read_text(encoding="utf-8")
+        self.assertIn("annotation_app/static/", gitignore)
 
         requirements = (PACKAGE_ROOT / "requirements.txt").read_text(
             encoding="utf-8"
@@ -37,10 +41,15 @@ class LinuxPackageIntegrityTests(unittest.TestCase):
         self.assertNotIn("requests", requirements)
 
     def test_shell_scripts_are_linux_ready_for_nohup(self) -> None:
-        for name in ("start.sh", "restart.sh"):
+        for name in (
+            "start.sh",
+            "restart.sh",
+            "build_frontend.sh",
+            "scripts/check_frontend_build.sh",
+        ):
             raw = (PACKAGE_ROOT / name).read_bytes()
-            self.assertTrue(raw.startswith(b"#!/usr/bin/env bash\n"))
-            self.assertNotIn(b"\r\n", raw)
+            self.assertTrue(raw.startswith(b"#!/usr/bin/env bash\n"), name)
+            self.assertNotIn(b"\r\n", raw, name)
 
         env_example_raw = (PACKAGE_ROOT / ".env.example").read_bytes()
         self.assertNotIn(b"\r\n", env_example_raw)

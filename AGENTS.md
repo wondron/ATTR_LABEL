@@ -1,0 +1,68 @@
+# 实现代理须知
+
+本仓库克隆自 `../ATTR_LABEL`（提交 `59d94b8`），要完成两件事：
+
+1. 用 **Vue 3 + TypeScript** 重写前端。用户可见的行为、文案、快捷键和外观与旧版保持一致。
+2. 新增**下载图像**：下载当前图像，或在列表中多选后打包下载。
+
+后端（FastAPI，`annotation_app/`）保留，只做文档列出的改动。
+
+## 文档
+
+| 文档 | 内容 | 何时读 |
+| --- | --- | --- |
+| [01-architecture.md](docs/rewrite/01-architecture.md) | 技术决策、目录结构、前端分层、构建部署、后端改动清单 | 开工前 |
+| [02-milestones.md](docs/rewrite/02-milestones.md) | 里程碑 M0–M8、验收标准、旧测试移植表 | 开工前；每个里程碑开始时 |
+| [03-api-contract.md](docs/rewrite/03-api-contract.md) | 全部接口、TypeScript 类型、错误码 | 写 API 层、处理错误时 |
+| [04-frontend-behavior.md](docs/rewrite/04-frontend-behavior.md) | 必须保持的前端行为 | 实现每块界面前读对应小节 |
+| [05-image-download.md](docs/rewrite/05-image-download.md) | 新功能规格 | M6 |
+
+## 规则
+
+1. 按里程碑顺序做，一次只做一个。做完更新下方进度表，单独提交，提交信息以 `M<编号>:` 开头。不要 push，不要改 git 远程配置。
+2. 不修改 `../ATTR_LABEL`。M0 把旧前端移到 `legacy/`，只作参考，M8 才删除。
+3. 后端只做 01 文档「后端改动清单」和 05 文档列出的改动。现有 Python 测试必须一直通过；只有清单点名的、依赖旧前端文件的断言可以改写。
+4. 前端构建产物不进 git：`annotation_app/static/` 在 M0 加入 `.gitignore`，其中任何文件都不要提交。Python 测试不依赖构建产物（用临时目录模拟）。部署时在服务器上构建：`git pull` → `./build_frontend.sh` → `./restart.sh`（见 01 文档第 6 节）。
+5. 文案逐字沿用旧代码（`legacy/static/` 下的 `.js` 和 `.html`）；新功能文案用 05 文档给出的原文。保留旧 `index.html` 里的元素 id 和 class 名。
+6. 文档与旧代码行为不一致时，以旧代码为准。文档没覆盖、又影响用户可见行为的取舍，选最保守的做法，并记到 `docs/rewrite/DECISIONS.md`（没有就新建；每条写日期、里程碑、决定、理由）。
+7. 01 文档之外的新运行时依赖，先在 DECISIONS.md 写明理由再加。
+8. 多个代理并行时（见 02 文档「并行」），各自在独立分支上工作，合并前跑全部测试。
+
+## 命令
+
+```bash
+# 后端（Python ≥ 3.10）
+python -m pip install -r requirements.txt
+python scripts/make_sample_data.py ./sample-data          # M0 新增：生成样例数据
+python run_annotation_ui.py --data-dir ./sample-data --host 127.0.0.1 --port 8577 --no-browser
+python -m unittest discover -s tests -v
+
+# 前端（Node.js ≥ 22，在 frontend/ 目录下）
+npm ci                # M0 首次用 npm install 生成 package-lock.json
+npm run dev           # http://localhost:5173 ，/api 代理到 127.0.0.1:8577
+npm run test          # Vitest
+npm run type-check    # vue-tsc
+npm run lint
+npm run build         # 输出到 ../annotation_app/static/（不进 git）
+
+# 部署（Linux 服务器，M0 起）
+git pull
+./build_frontend.sh   # npm ci + npm run build；服务器需要 Node ≥ 22
+./restart.sh          # 前端未构建或与代码不一致时打印警告，服务照常启动
+```
+
+与旧版对照：另开终端进入 `../ATTR_LABEL`，用 `--port 8578` 启动旧服务，指向同一份样例数据的**副本**（两个服务不要写同一个目录）。
+
+## 进度
+
+| 里程碑 | 内容 | 状态 | 提交 |
+| --- | --- | --- | --- |
+| M0 | 脚手架与构建切换 | 未开始 | |
+| M1 | API 层与领域逻辑 | 未开始 | |
+| M2 | 浏览与预览 | 未开始 | |
+| M3 | 编辑与保存 | 未开始 | |
+| M4 | 实时同步与目录代际 | 未开始 | |
+| M5 | 删除、数据筛查、统计、切换文件夹、导出 | 未开始 | |
+| M6 | 新功能：下载图像 | 未开始 | |
+| M7 | 拍摄计划页 | 未开始 | |
+| M8 | 对齐验收与收尾 | 未开始 | |
