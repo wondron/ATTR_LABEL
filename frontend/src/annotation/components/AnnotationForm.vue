@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { FieldDefinition } from '@/api/types'
-import { FALLBACK_FIELD_DEFINITIONS, fieldLabelTitle } from '@/domain/fields'
+import { DEVICE_OPTION_LABELS, FALLBACK_FIELD_DEFINITIONS, fieldLabelTitle } from '@/domain/fields'
 import { useEditorStore } from '@/stores/editor'
 import { useGuardsStore } from '@/stores/guards'
 import { useSessionStore } from '@/stores/session'
@@ -47,7 +47,8 @@ const deviceOptions = computed(() => {
 })
 
 function deviceLabel(value: string): string {
-  return session.options.device_model.includes(value) ? value : `${value}（不在当前配置中）`
+  if (!session.options.device_model.includes(value)) return `${value}（不在当前配置中）`
+  return DEVICE_OPTION_LABELS[value] ?? value
 }
 </script>
 

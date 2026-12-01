@@ -4,18 +4,19 @@
 在仓库根目录运行，Python 环境需能导入本工具的 backend（已按 requirements.txt 安装依赖）：
 
     python scripts/export_dinov3_dataset.py --src /标注数据目录 \\
-        --dst ../dinov3_machine/data/01-train_data --non-oven-dir 随机
+        --dst ../dinov3_machine/data/01-train_data
 
 输出 <dst>/<YYYYMMDD>/{train,val,test}/：每张图片旁边一个同名 JSON，采用 dinov3_machine 设计文档
 第 6 节的规范格式，目录可直接写入 dinov3_machine 配置的 data.root。同时写出 split_summary.json 和
 conversion_report.json（跳过的样本、原因及警告）。源目录只读，不修改任何文件。
 
 字段映射（与 dinov3_machine 的训练语义一致）：
-  - 有设备型号 → is_oven=true，device_model 不变。
-  - 型号为空（界面“未指定”）时，标注无法区分“非一体机”和“型号待核实”，只按目录判断：
-      位于 --non-oven-dir 下 → 非一体机（is_oven=false）；
-      位于 --external-dir 下 → 外部设备内腔（device_model="未知"，不参与型号与层位训练）；
-      其余按 --unspecified 处理，默认跳过并列入报告。目录规则只用于型号为空的图片。
+  - 设备型号：具体型号 → is_oven=true，device_model 不变；
+    “未知”（其他厂商的一体机）→ 外部设备内腔，is_oven=true，不参与型号与层位训练；
+    “无”（不是一体机内部）→ is_oven=false。
+  - 型号为空（界面“未指定”，待核实）默认跳过并列入报告。没有“未知”“无”可选时标注的旧数据，
+    可按目录补充：位于 --non-oven-dir 下 → 非一体机；位于 --external-dir 下 → 外部设备内腔；
+    或用 --unspecified non_oven 全部按非一体机处理。目录规则只用于型号为空的图片。
   - 食物名称“无” → food_exist=false；“遮挡” → 食物不监督；其他 → food_exist=true。
   - 容器、附件 ["无"] → []（确认没有）；附件 ["遮挡"] 原样保留，训练时只监督“遮挡”，其他附件不参与。
   - 层位只识别最上层：多选时取最大的层号（0 = 底板层），["无"] → null。所选层位超出该型号的层数，
@@ -44,13 +45,13 @@ if str(PACKAGE_ROOT) not in sys.path:
 from PIL import Image
 from pydantic import ValidationError
 
-from backend.core.constants import IMAGE_SUFFIXES
+from backend.core.constants import DEVICE_NONE, DEVICE_UNKNOWN, IMAGE_SUFFIXES
 from backend.schemas.annotations import AnnotationValues
 
 
 NONE = "无"
 OCCLUDED = "遮挡"
-EXTERNAL_DEVICE = "未知"
+EXTERNAL_DEVICE = DEVICE_UNKNOWN  # dinov3_machine 把“未知”识别为外部设备内腔
 SPLITS = ("train", "val", "test")
 # dinov3_machine 训练时读取的图片格式；其余格式（如 GIF）OpenCV 不一定能解码。
 TRAINABLE_SUFFIXES = frozenset({".jpg", ".jpeg", ".png", ".bmp", ".webp"})
@@ -185,7 +186,11 @@ def resolve_scene(
     external_dirs: list[PurePosixPath],
     unspecified: str,
 ) -> str | None:
-    """oven / external / non_oven；型号为空又无法判断时返回 None。"""
+    """oven / external / non_oven；型号为空又无法判断时返回 None。标注的取值优先于目录规则。"""
+    if values.device_model == DEVICE_NONE:
+        return "non_oven"
+    if values.device_model == DEVICE_UNKNOWN:
+        return "external"
     if values.device_model is not None:
         return "oven"
     if is_under(relative, external_dirs):
@@ -295,7 +300,7 @@ def collect_samples(src: Path, args: argparse.Namespace, rules: dict[str, tuple[
             continue
         scene = resolve_scene(values, relative, non_oven_dirs, external_dirs, args.unspecified)
         if scene is None:
-            report.skip(relative, "device_unspecified", "非一体机图片请用 --non-oven-dir 指定所在目录")
+            report.skip(relative, "device_unspecified", "请在标注台选择具体型号、“未知”或“无”")
             continue
         label = build_label(values, scene, rules, args.rack_mismatch, relative, report)
         if label is None:
@@ -502,8 +507,9 @@ def main(argv: list[str] | None = None) -> int:
     for name in SPLITS:
         print(f"{name:5s}: {summary[name]['total']} 张，{summary[name]['device_model']}")
     if skipped_by_reason.get("device_unspecified"):
-        print("提示：型号为空的图片无法区分“非一体机”和“型号待核实”。非一体机所在目录请用 --non-oven-dir 指定，"
-              "外部设备用 --external-dir；确认全部是非一体机时可用 --unspecified non_oven。")
+        print("提示：型号“未指定”的图片待核实，未导出。请在标注台补选具体型号、“未知”（其他厂商的一体机）"
+              "或“无”（不是一体机内部）；没有这两个选项时标注的旧数据，可用 --non-oven-dir / --external-dir "
+              "按目录指定，或用 --unspecified non_oven 全部按非一体机处理。")
     if not samples:
         print("没有可转换的样本，未生成训练数据。", file=sys.stderr)
         return 1

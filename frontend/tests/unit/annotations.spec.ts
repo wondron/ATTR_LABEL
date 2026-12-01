@@ -85,7 +85,7 @@ describe('validateDraft', () => {
     draft.food_name = '   '
     draft.food_count = '1.5'
     draft.quality = '重'
-    draft.device_model = '未知'
+    draft.device_model = 'X100'
     draft.container_type = []
     draft.accessory_type = ['无', '烤盘']
     draft.rack_level = ['飞盘']
@@ -105,6 +105,16 @@ describe('validateDraft', () => {
   it('accepts empty numeric fields, zero counts, and null device models', () => {
     const draft = normaliseAnnotations({ food_name: '包子', food_count: '0' })
     expect(validateDraft(draft, options)).toEqual({})
+  })
+
+  it('keeps 未知 and 无 as device values distinct from an unspecified null', () => {
+    for (const value of ['未知', '无']) {
+      const draft = normaliseAnnotations({ food_name: '包子', device_model: value })
+      expect(draft.device_model).toBe(value)
+      expect(validateDraft(draft, options)).toEqual({})
+      expect(serialiseAnnotations(draft).device_model).toBe(value)
+    }
+    expect(serialiseAnnotations(normaliseAnnotations({ food_name: '包子' })).device_model).toBe(null)
   })
 })
 

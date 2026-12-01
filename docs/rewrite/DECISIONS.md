@@ -25,3 +25,13 @@
 - 决定：在 `ImageList` 中引入运行时依赖 `@tanstack/vue-virtual`，对筛选结果超过 80 条的列表使用固定尺寸虚拟滚动（宽屏行高 36px，与 `.image-item` 的 `min-height: 34px` 加上下 `1px` margin 一致；宽度 ≤680px 时列表改为横向滚动，项宽 190px）。列表变化后仍恢复滚动位置（纵向与横向）和键盘焦点；若焦点行不在当前窗口内，则按原偏移额外挂载该行，避免焦点丢失。多选和 Shift 连选仍以筛选结果数组为准，不要求全部行同时在 DOM 中。不超过 80 条时保持原来的完整渲染，以免影响现有测试与小目录。
 - 理由：M8 要求样例 5,000 张时首次渲染列表 < 300 ms，一次实时同步后的重新渲染 < 50 ms，20,000 张时仍能正常操作。在 happy-dom 中挂载 `ImageList`（先将 `listLoading` 设为 false）实测：5,000 张全部渲染的首次时间为 537.04 ms 和 471.15 ms，达不到 300 ms；同步后仅修改一项再 `setItems` 的重新渲染为 9.13 ms 和 7.44 ms，已低于 50 ms。20,000 张全部挂载时，在默认约 4GB 堆限制下出现 JavaScript heap out of memory。因此按里程碑要求引入该依赖和固定尺寸虚拟滚动。
 
+## 2026-12-01 / 收尾 / 移除 requirements.txt 中未使用的依赖
+
+- 决定：删除 2026-10-30 随“增加主食材质量”加入的 `numpy`、`onnx`、`opencv-python-headless`、`treelib`、`scikit-learn`、`pyyaml`、`requests`，`requirements.txt` 只保留后端实际导入的六项。
+- 理由：`backend/`、`scripts/`（含新增的 `export_dinov3_dataset.py`）与 `tests/` 均未导入这些包；配置文件由 `runtime_config.py` 自行解析，不需要 `pyyaml`。`tests/test_package_integrity.py` 自初始版本起要求不依赖 `requests`，M0 验收报告也把这条失败判为依赖文件过时。如需在同一环境中运行其他项目，请另按该项目的依赖文件安装。
+
+## 2026-12-01 / 收尾 / 设备型号增加“未知”“无”
+
+- 决定：`device_model` 在四个具体型号之外增加 `"未知"`（其他厂商的一体机）与 `"无"`（不是一体机内部），默认值仍为 `null`（“未指定”，待核实）。历史值 `"未知型号"` 读取为 `"未知"`；`"无"` 不再规范化为 `null`。
+- 理由：此前 `null` 同时表示“非一体机”和“型号未指定”，外部厂商设备也无法标注，导出 dinov3_machine 训练数据时无法区分，漏填型号的一体机图片会变成错误的非一体机样本。保留 `null` 为默认值，漏填仍可在导出报告中发现；三种取值与 dinov3_machine 的训练语义一一对应。
+

@@ -15,7 +15,7 @@ LABEL_DATA_DIR: 10-temp_label
 # 网页允许浏览的数据根目录。多个绝对路径用当前平台的路径分隔符分隔（Python 的 os.pathsep：Linux 用冒号 :，Windows 用分号 ;）；留空时仅允许初始目录。
 LABEL_ALLOWED_DATA_ROOTS:
 
-# npm run dev 默认把后端绑在 127.0.0.1:8577，与 Vite 的 /api 代理一致。
+# npm run dev 默认把后端绑在 127.0.0.1:8577；修改地址或端口后，Vite 的 /api 代理会自动跟随。
 LABEL_HOST: 127.0.0.1
 LABEL_PORT: 8577
 

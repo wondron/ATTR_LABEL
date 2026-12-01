@@ -59,6 +59,10 @@ ACCESSORY_TYPES = (
 
 RACK_LEVELS = ("无", "0", "1", "2", "3", "4", "5")
 DEVICE_MODELS = ("C9277A", "CQ09-i9", "C87-i7Pro", "DB677")
+# 设备型号字段除具体型号外的两个取值；null 表示“未指定”（待核实），三者含义不同。
+DEVICE_UNKNOWN = "未知"  # 其他厂商的一体机
+DEVICE_NONE = "无"  # 不是一体机内部
+DEVICE_CHOICES = (*DEVICE_MODELS, DEVICE_UNKNOWN, DEVICE_NONE)
 
 FIELD_DEFINITIONS = (
     {
@@ -121,7 +125,7 @@ FIELD_DEFINITIONS = (
         "multiple": False,
         "nullable": True,
         "default": None,
-        "options": list(DEVICE_MODELS),
+        "options": list(DEVICE_CHOICES),
     },
     {
         "name": "container_type",

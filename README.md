@@ -171,7 +171,7 @@ curl -fsS http://127.0.0.1:8577/api/v1/config | python3 -m json.tool
 http://127.0.0.1:5173/
 ```
 
-Vite 默认只监听本机 `127.0.0.1:5173`，后端默认是 `127.0.0.1:8577`，与现有 `/api` 代理一致。请把 `LABEL_PORT` 保持为 `8577`，除非同时修改 `frontend/vite.config.ts` 中的代理目标。
+Vite 默认只监听本机 `127.0.0.1:5173`，后端默认是 `127.0.0.1:8577`。`npm run dev` 会把 Vite 的 `/api` 代理目标设为后端实际监听的地址和端口，修改 `LABEL_HOST`、`LABEL_PORT` 后无需再改 `frontend/vite.config.ts`；监听 `0.0.0.0` 时代理连接本机 `127.0.0.1`。
 
 确认 `config/config.yaml` 中包含与此一致的监听配置（若未设置，`npm run dev` 也使用这些运行时缺省）：
 
@@ -236,7 +236,7 @@ Windows 与 Linux 都使用同一条 `cd frontend && npm run dev` 命令。请�
 | `NODE_BIN_DIR` | 空（使用 PATH 或已配置 Conda 环境中的 node） | 可选，指定 Node 可执行文件所在目录。`npm run dev` 与 `./build_frontend.sh` 都从 YAML 或进程环境读取 |
 | `LABEL_DATA_DIR` | `10-temp_label` | 未向 `npm run dev` 传入数据目录参数时使用的目录 |
 | `LABEL_HOST` | `127.0.0.1` | FastAPI 监听地址；`npm run dev` 与直接运行 `python -m backend` 使用同一缺省，并读取同一套 YAML；开发启动默认本机回环，以配合 Vite 代理 |
-| `LABEL_PORT` | `8577` | FastAPI 端口；须与 `frontend/vite.config.ts` 中的 `/api` 代理目标一致 |
+| `LABEL_PORT` | `8577` | FastAPI 端口；`npm run dev` 会让 Vite 的 `/api` 代理跟随该端口（直接运行 `vite` 时也按此变量回退） |
 | `LABEL_ALLOWED_DATA_ROOTS` | 空（仅允许初始数据目录） | 网页允许切换的数据根目录；多个路径用当前平台的 `os.pathsep` 分隔（Linux `:`，Windows `;`）。不要设置为 `/` |
 | `LABEL_WATCH_INTERVAL` | `2` | 目录校准间隔（秒），即新照片最迟出现在列表中的大致延迟；调小会增加 CPU 占用 |
 
@@ -353,7 +353,7 @@ npm run dev
 
 `main_food_quality` 表示主食材重量（g），位于总重量之后；`water_quality` 表示含水质量（g）。两者均支持整数或小数，保存为浮点数；未填写或旧标注缺少对应字段时默认为 `null`。
 
-设备型号可选值为 `C9277A`、`CQ09-i9`、`C87-i7Pro`、`DB677`。工具兼容读取历史标注；在 Linux 上重新保存后，`image_root` 会自动写成图片所在的实际 Linux 目录。
+设备型号可选值为 `C9277A`、`CQ09-i9`、`C87-i7Pro`、`DB677`，以及 `"未知"`（其他厂商的一体机）和 `"无"`（不是一体机内部）；默认 `null` 表示“未指定”，即型号待核实。三者含义不同：导出训练数据时，“未知”参与是否一体机及食物、容器、附件训练，但不参与型号与层位；“无”是非一体机样本；“未指定”默认不导出。历史标注中的 `"未知型号"` 读取为 `"未知"`。工具兼容读取历史标注；在 Linux 上重新保存后，`image_root` 会自动写成图片所在的实际 Linux 目录。
 
 ## 导出 dinov3_machine 训练数据
 
@@ -363,13 +363,13 @@ npm run dev
 python scripts/export_dinov3_dataset.py \
   --src /data/06-多属性/00-dataset \
   --dst ../dinov3_machine/data/01-train_data \
-  --non-oven-dir 随机 \
   --device-profile ../dinov3_machine/configs/device_profile.json
 ```
 
 把打印的输出目录写入 dinov3_machine 配置的 `data.root`，先运行其 `script/02-checkTrainData.py` 预检，再开始训练。
 
-- 设备型号为空（界面“未指定”）时，标注无法区分“非一体机”和“型号待核实”：非一体机图片所在目录用 `--non-oven-dir` 指定，外部厂商设备用 `--external-dir` 指定（均可重复）；其余默认跳过并列入报告。确认全部是非一体机时可用 `--unspecified non_oven`。
+- 设备型号：具体型号为一体机样本；“未知”为外部设备内腔（`device_model="未知"`，不参与型号与层位训练）；“无”为非一体机样本；“未指定”默认跳过并列入报告。
+- 没有“未知”“无”可选时标注的旧数据，可按目录补充型号为空的图片：非一体机所在目录用 `--non-oven-dir`，外部厂商设备用 `--external-dir`（均可重复）；确认全部是非一体机时可用 `--unspecified non_oven`。目录规则只作用于型号为空的图片，标注里已选的值优先。
 - 附件“遮挡”原样导出，训练时只监督“遮挡”，其他附件不参与。层位只识别最上层：多选时取最大的层号（`0` 为底板层）。
 - 层位与型号不匹配的样本默认跳过（`--rack-mismatch unlabel` 改为保留样本、层位不参与训练）；未标注、JSON 无法通过校验、图片损坏或格式不受训练端支持的样本也会跳过，均记在 `conversion_report.json`。
 - 按型号分层划分（默认 8:1:1，`--val-ratio`、`--test-ratio`、`--seed` 可调），内容相同的图片绑定到同一划分。`--dry-run` 只统计、不写文件。
@@ -383,7 +383,7 @@ python scripts/export_dinov3_dataset.py \
 - 保存 JSON 时使用同目录原子替换；覆盖已有 JSON 会保留其权限位，新建 JSON 遵循服务进程的 `umask`，便于共享组数据集继续协作。
 - 此工具本身不提供登录鉴权。`npm run dev` 默认把 Vite 和 FastAPI 都绑定在本机回环地址。若自行改为对外监听，必须通过云安全组和系统防火墙限制允许访问的来源 IP，不能向整个公网开放。
 - `image_root` 只记录保存时图片所在目录，不用于定位图片，所以历史 JSON 中保留 Windows 路径也不影响读取。
-- 层位应与设备型号匹配：`C9277A` 和 `C87-i7Pro` 可选 `0`（底板层）及 `1`–`5`；`CQ09-i9` 可选 `0` 及 `1`–`3`；`DB677` 只能选 `1`、`2`。设备型号为空时，层位应选“无”。当前页面不会自动拦截不匹配组合，保存前需人工确认，否则后续训练数据生成会跳过该标注。
+- 层位应与设备型号匹配：`C9277A` 和 `C87-i7Pro` 可选 `0`（底板层）及 `1`–`5`；`CQ09-i9` 可选 `0` 及 `1`–`3`；`DB677` 只能选 `1`、`2`。设备型号为“未指定”“未知”或“无”时，层位应选“无”。当前页面不会自动拦截不匹配组合，保存前需人工确认，否则后续训练数据生成会跳过该标注。
 
 ## 当前标注数据
 

@@ -10,12 +10,12 @@ const isWindows = process.platform === 'win32'
 
 let loadedEnvFile = null
 
+function formatError(message) {
+  return loadedEnvFile ? `错误：${message}（已加载配置文件：${loadedEnvFile}）` : `错误：${message}`
+}
+
 function die(message) {
-  if (loadedEnvFile) {
-    console.error(`错误：${message}（已加载配置文件：${loadedEnvFile}）`)
-  } else {
-    console.error(`错误：${message}`)
-  }
+  console.error(formatError(message))
   process.exit(2)
 }
 
@@ -133,6 +133,13 @@ function resolveHostPort() {
   return { host, port }
 }
 
+function apiTarget(host, port) {
+  // 监听所有地址时代理连本机回环；IPv6 地址需要方括号。
+  const bare = host.replace(/^\[(.*)\]$/, '$1')
+  const target = bare === '0.0.0.0' || bare === '::' ? '127.0.0.1' : bare
+  return `http://${target.includes(':') ? `[${target}]` : target}:${port}`
+}
+
 function stopChild(child) {
   if (!child.pid || child.exitCode != null || child.signalCode) return
   if (isWindows) {
@@ -171,6 +178,8 @@ if (loadedEnvFile) {
 const pythonBin = resolvePython()
 const dataDir = resolveDataDir()
 const { host, port } = resolveHostPort()
+// vite.config.ts 用它作为 /api 代理目标，保证与后端实际监听的地址和端口一致。
+process.env.LABEL_API_TARGET = apiTarget(host, port)
 const viteBin = path.join(frontendDir, 'node_modules', 'vite', 'bin', 'vite.js')
 
 if (!existsSync(dataDir)) die(`数据目录不存在：${dataDir}`)
@@ -190,7 +199,8 @@ function shutdown(code, signal) {
   for (const child of children) stopChild(child)
   const deadline = Date.now() + 5000
   const timer = setInterval(() => {
-    const alive = children.some((child) => child.exitCode == null && child.signalCode == null)
+    // 未能启动的子进程没有 pid，不必等待。
+    const alive = children.some((child) => child.pid != null && child.exitCode == null && child.signalCode == null)
     if (!alive || Date.now() >= deadline) {
       clearInterval(timer)
       process.exit(exitCode)
@@ -206,11 +216,8 @@ function startProcess(command, args, options) {
   })
   children.push(child)
   child.on('error', (error) => {
-    if (error && error.code === 'ENOENT') {
-      die(`找不到可执行文件：${command}`)
-    }
-    console.error(error)
-    shutdown(1)
+    console.error(error && error.code === 'ENOENT' ? formatError(`找不到可执行文件：${command}`) : error)
+    shutdown(2) // 先停止已启动的另一个子进程，再退出
   })
   child.on('exit', (code, signal) => {
     if (shuttingDown) return

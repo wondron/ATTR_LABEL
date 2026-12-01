@@ -10,7 +10,7 @@ from collections.abc import Iterable, Mapping
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from backend.core.constants import ACCESSORY_TYPES, CONTAINER_TYPES, DEVICE_MODELS, RACK_LEVELS
+from backend.core.constants import ACCESSORY_TYPES, CONTAINER_TYPES, DEVICE_CHOICES, DEVICE_UNKNOWN, RACK_LEVELS
 
 
 TSV_FIELDS = (
@@ -169,14 +169,17 @@ def normalize_quality(value: Any, field_name: str = "quality") -> float | None:
 
 
 def normalize_device_model(value: Any) -> str | None:
+    """null 表示未指定（待核实）；“未知”是其他厂商的一体机，“无”是非一体机内部。"""
     if value is None:
         return None
     if not isinstance(value, str):
         raise ValueError("device_model 必须是字符串或空值。")
     normalized = value.strip()
-    if normalized in {"", "None", "none", "null", "无"}:
+    if normalized in {"", "None", "none", "null"}:
         return None
-    if normalized not in DEVICE_MODELS:
+    if normalized == "未知型号":  # 训练数据中曾使用的写法
+        normalized = DEVICE_UNKNOWN
+    if normalized not in DEVICE_CHOICES:
         raise ValueError(f"device_model 包含不支持的值：{normalized!r}")
     return normalized
 

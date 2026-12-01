@@ -35,7 +35,13 @@ export const DEFAULT_OPTIONS = Object.freeze({
     '遮挡',
   ],
   rack_level: ['0', '1', '2', '3', '4', '5', '无'],
-  device_model: ['C9277A', 'CQ09-i9', 'C87-i7Pro', 'DB677'],
+  device_model: ['C9277A', 'CQ09-i9', 'C87-i7Pro', 'DB677', '未知', '无'],
+})
+
+/** 设备型号下拉框中非具体型号的说明；保存的值仍是原字符串，未指定保存为 null。 */
+export const DEVICE_OPTION_LABELS: Readonly<Record<string, string>> = Object.freeze({
+  未知: '未知（其他厂商的一体机）',
+  无: '无（不是一体机内部）',
 })
 
 export type DefaultOptions = typeof DEFAULT_OPTIONS

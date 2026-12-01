@@ -126,6 +126,26 @@ class ExportDinov3DatasetTests(unittest.TestCase):
         self.assertEqual(summary["train"]["multi_rack_top_level"], 1)
         self.assertEqual(summary["train"]["accessory_occluded"], 1)
 
+    def test_unknown_and_none_device_values_map_directly(self) -> None:
+        self.labeled("x/other_brand.jpg", device_model="未知", rack_level=["2"])
+        self.labeled("x/table.jpg", device_model="无", accessory_type=["无"], rack_level=["无"])
+        self.labeled("x/legacy_alias.jpg", device_model="未知型号")
+        self.labeled("随机/explicit.jpg", device_model="未知")  # 标注的取值优先于目录规则
+
+        code, _ = self.run_export("--non-oven-dir", "随机")
+        self.assertEqual(code, 0)
+        out = self.outputs()
+        _, doc = out["x/other_brand.jpg"]
+        self.assertEqual((doc["is_oven"], doc["device_model"], doc["rack_level"]), (True, "未知", None))
+        self.assertIn("x/other_brand.jpg", [item["image"] for item in self.report()["warnings"]])  # 层位被忽略
+        _, doc = out["x/table.jpg"]
+        self.assertEqual((doc["is_oven"], doc["device_model"], doc["accessory_type"]), (False, None, []))
+        self.assertEqual(out["x/legacy_alias.jpg"][1]["device_model"], "未知")
+        self.assertEqual((out["随机/explicit.jpg"][1]["is_oven"], out["随机/explicit.jpg"][1]["device_model"]), (True, "未知"))
+        summary = json.loads((self.dst / "20261201" / "split_summary.json").read_text(encoding="utf-8"))
+        total = {key: sum(summary[split][key] for split in ("train", "val", "test")) for key in ("non_oven", "external_unknown")}
+        self.assertEqual(total, {"non_oven": 1, "external_unknown": 3})
+
     def test_unspecified_devices_need_explicit_directories(self) -> None:
         self.labeled("随机/non_oven.jpg", device_model=None, rack_level=["2"])
         self.labeled("随机/company.jpg", device_model="C87-i7Pro")  # 目录规则只用于型号为空的图片
@@ -191,7 +211,7 @@ class ExportDinov3DatasetTests(unittest.TestCase):
         self.image("u/no_json.jpg")
         bad = self.image("u/bad_json.jpg")
         bad.with_suffix(".json").write_text("{bad", encoding="utf-8")
-        self.labeled("u/external_token.jpg", device_model="未知")  # 标注台不接受“未知”型号
+        self.labeled("u/bad_device.jpg", device_model="X100")  # 不在型号选项中，标注台校验不通过
         self.labeled("u/same.jpg")
         self.image("u/same.png", fmt="PNG")
         truncated = io.BytesIO()
@@ -209,7 +229,7 @@ class ExportDinov3DatasetTests(unittest.TestCase):
             {
                 "u/no_json.jpg": "unlabeled",
                 "u/bad_json.jpg": "invalid_annotation",
-                "u/external_token.jpg": "invalid_annotation",
+                "u/bad_device.jpg": "invalid_annotation",
                 "u/same.jpg": "ambiguous_sidecar",
                 "u/same.png": "ambiguous_sidecar",
                 "u/truncated.jpg": "corrupt_image",
@@ -217,7 +237,7 @@ class ExportDinov3DatasetTests(unittest.TestCase):
             },
         )
         messages = {item["image"]: item["message"] for item in self.report()["skipped"]}
-        self.assertIn("device_model", messages["u/external_token.jpg"])
+        self.assertIn("device_model", messages["u/bad_device.jpg"])
         self.assertEqual(list(self.outputs()), ["u/good.jpg"])
 
     def test_split_is_seeded_stratified_and_keeps_identical_images_together(self) -> None:

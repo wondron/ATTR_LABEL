@@ -291,6 +291,51 @@ class DevStartupConfigTests(unittest.TestCase):
             self.assertEqual(Path(used).resolve(), Path(sys.executable).resolve())
             self.assertNotIn("conda-root", used.replace("\\", "/"))
 
+    def test_dev_script_points_vite_proxy_at_the_backend_address(self) -> None:
+        cases = (
+            ("127.0.0.1", "http://127.0.0.1:9101"),
+            ("0.0.0.0", "http://127.0.0.1:9101"),
+            ("::1", "http://[::1]:9101"),
+        )
+        for host, expected in cases:
+            with self.subTest(host=host), tempfile.TemporaryDirectory(prefix="label-dev-proxy-") as temporary:
+                root = Path(temporary)
+                _, selected_data, _ = self._prepare_dev_tree(root)
+                # 假 Vite 记录收到的代理目标；假后端等它写完再退出，避免两个进程竞争。
+                (root / "frontend" / "node_modules" / "vite" / "bin" / "vite.js").write_text(
+                    "import('node:fs').then((fs) => fs.writeFileSync("
+                    "`${process.env.CAPTURE_DIR}/vite_target`, process.env.LABEL_API_TARGET || ''));\n"
+                    "setInterval(() => {}, 1000);\n",
+                    encoding="utf-8",
+                    newline="\n",
+                )
+                (root / "backend" / "__main__.py").write_text(
+                    "import os\n"
+                    "import time\n"
+                    "from pathlib import Path\n"
+                    "target = Path(os.environ['CAPTURE_DIR']) / 'vite_target'\n"
+                    "deadline = time.time() + 10\n"
+                    "while not target.exists() and time.time() < deadline:\n"
+                    "    time.sleep(0.05)\n",
+                    encoding="utf-8",
+                    newline="\n",
+                )
+                environment = self._dev_env(
+                    root, PYTHON_BIN=sys.executable, LABEL_HOST=host, LABEL_PORT="9101",
+                )
+                completed = self._run_dev(root, environment, str(selected_data))
+                self.assertEqual(
+                    completed.returncode,
+                    0,
+                    (completed.stderr or "") + "\n" + (completed.stdout or ""),
+                )
+                self.assertEqual(
+                    (root / "capture" / "vite_target").read_text(encoding="utf-8"), expected,
+                )
+        vite_config = (PACKAGE_ROOT / "frontend" / "vite.config.ts").read_text(encoding="utf-8")
+        self.assertIn("process.env.LABEL_API_TARGET", vite_config)
+        self.assertNotIn("target: 'http://127.0.0.1:8577'", vite_config)
+
 
 @unittest.skipIf(BASH is None, "需要 Bash")
 class BuildFrontendConfigTests(unittest.TestCase):

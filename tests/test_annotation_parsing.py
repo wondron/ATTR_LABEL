@@ -8,7 +8,7 @@ PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 if str(PACKAGE_ROOT) not in sys.path:
     sys.path.insert(0, str(PACKAGE_ROOT))
 
-from backend.core.constants import ACCESSORY_TYPES
+from backend.core.constants import ACCESSORY_TYPES, FIELD_DEFINITIONS
 from backend.schemas.annotations import AnnotationValues, SaveAnnotationRequest
 from backend.services.parsers import parse_label_tsv
 
@@ -84,6 +84,33 @@ class AnnotationParsingTests(unittest.TestCase):
             PACKAGE_ROOT / "frontend" / "src" / "domain" / "fields.ts"
         ).read_text(encoding="utf-8")
         self.assertIn("小炸篮", frontend)
+
+    def test_device_model_distinguishes_unknown_none_and_unspecified(self) -> None:
+        cases = (
+            ("C9277A", "C9277A"),
+            ("未知", "未知"),
+            ("未知型号", "未知"),
+            (" 无 ", "无"),
+            (None, None),
+            ("", None),
+            ("null", None),
+        )
+        for raw, expected in cases:
+            with self.subTest(raw=raw):
+                self.assertEqual(AnnotationValues.model_validate({"device_model": raw}).device_model, expected)
+        self.assertIsNone(AnnotationValues().device_model)  # 默认仍是“未指定”
+        for raw in ("其他", "X100"):
+            with self.subTest(raw=raw), self.assertRaisesRegex(ValueError, "device_model"):
+                AnnotationValues.model_validate({"device_model": raw})
+        for raw in ("未知", "无"):
+            with self.subTest(saved=raw):
+                request = SaveAnnotationRequest.model_validate({
+                    "annotations": {"device_model": raw}, "revision": "__missing__",
+                })
+                self.assertEqual(request.annotations.device_model, raw)
+        device_field = next(field for field in FIELD_DEFINITIONS if field["name"] == "device_model")
+        self.assertEqual(device_field["options"][-2:], ["未知", "无"])
+        self.assertIsNone(device_field["default"])
 
 
 if __name__ == "__main__":
