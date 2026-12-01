@@ -2330,7 +2330,8 @@ h2 {
     padding: 6px 10px 12px;
   }
 
-  .image-item {
+  .image-item,
+  .image-item-wrap {
     width: 190px;
     min-width: 190px;
   }

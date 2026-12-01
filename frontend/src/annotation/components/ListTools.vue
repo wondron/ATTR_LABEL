@@ -6,14 +6,18 @@ import {
   annotationFilterHoverText,
   annotationFilterSummaryText,
 } from '@/domain/filters'
+import { useDownloadsStore } from '@/stores/downloads'
 import { useGuardsStore } from '@/stores/guards'
 import { useImagesStore } from '@/stores/images'
 import { useSessionStore } from '@/stores/session'
+import { useSelectionStore } from '@/stores/selection'
 import { useWorkspaceStore } from '@/stores/workspace'
 
 const images = useImagesStore()
 const guards = useGuardsStore()
 const workspace = useWorkspaceStore()
+const selection = useSelectionStore()
+const downloads = useDownloadsStore()
 const session = useSessionStore()
 
 const filterCount = computed(() => Object.keys(images.annotationFilters).length)
@@ -78,5 +82,63 @@ const filterHover = computed(() => annotationFilterHoverText(
         清除
       </button>
     </div>
+    <div class="selection-bar" id="selectionBar" :hidden="!selection.active">
+      <span
+        id="selectionSummary"
+        role="status"
+        aria-live="polite"
+        :class="{ 'selection-summary--over': selection.overLimit }"
+      >{{ selection.summaryText }}</span>
+      <button
+        type="button"
+        id="selectAllButton"
+        class="button button--subtle button--compact"
+        :title="selection.selectAllTitle"
+        :disabled="guards.selectAllDisabled"
+        @click="workspace.selectAllFiltered"
+      >
+        全选
+      </button>
+      <button
+        type="button"
+        id="clearSelectionButton"
+        class="button button--subtle button--compact"
+        :disabled="guards.clearSelectionDisabled"
+        @click="workspace.clearImageSelection"
+      >
+        清空
+      </button>
+      <button
+        type="button"
+        id="downloadSelectedButton"
+        class="button button--secondary button--compact"
+        :disabled="guards.downloadSelectedDisabled"
+        :aria-busy="downloads.currentTask === 'selection' ? 'true' : 'false'"
+        @click="workspace.downloadSelectedImages"
+      >
+        {{ downloads.currentTask === 'selection' ? '正在打包…' : '下载所选' }}
+      </button>
+    </div>
   </div>
 </template>
+
+<style scoped>
+.selection-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+#selectionSummary {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+#selectionSummary.selection-summary--over {
+  color: var(--warning);
+  font-weight: 650;
+}
+</style>

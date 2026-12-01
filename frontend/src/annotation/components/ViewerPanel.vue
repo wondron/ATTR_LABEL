@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { useDownloadsStore } from '@/stores/downloads'
 import { useEditorStore } from '@/stores/editor'
 import { useGuardsStore } from '@/stores/guards'
 import { useWorkspaceStore } from '@/stores/workspace'
 
 const editor = useEditorStore()
+const downloads = useDownloadsStore()
 const guards = useGuardsStore()
 const workspace = useWorkspaceStore()
 
@@ -68,10 +70,21 @@ function onPreviewError(): void {
       <button type="button" class="button button--ghost" id="previousButton" title="上一张（Q）" aria-keyshortcuts="Q" :disabled="guards.previousDisabled" @click="workspace.moveRelative(-1)">
         <span aria-hidden="true">←</span> 上一张
       </button>
-      <button type="button" class="button button--danger button--compact" id="deleteImageButton" title="删除当前图像（D）" aria-keyshortcuts="D" :disabled="guards.deleteDisabled" :aria-busy="editor.deleting ? 'true' : 'false'" @click="workspace.deleteCurrentImage">{{ editor.deleting ? '正在删除…' : '删除当前图像' }}</button>
+      <div class="viewer-footer-actions">
+        <button type="button" id="downloadImageButton" class="button button--ghost button--compact" title="下载当前图像的原始文件" :disabled="guards.downloadImageDisabled" :aria-busy="downloads.currentTask === 'current' ? 'true' : 'false'" @click="workspace.downloadCurrentImage">{{ downloads.currentTask === 'current' ? '正在下载…' : '下载当前图像' }}</button>
+        <button type="button" class="button button--danger button--compact" id="deleteImageButton" title="删除当前图像（D）" aria-keyshortcuts="D" :disabled="guards.deleteDisabled" :aria-busy="editor.deleting ? 'true' : 'false'" @click="workspace.deleteCurrentImage">{{ editor.deleting ? '正在删除…' : '删除当前图像' }}</button>
+      </div>
       <button type="button" class="button button--ghost" id="nextButton" title="下一张（W）" aria-keyshortcuts="W" :disabled="guards.nextDisabled" @click="workspace.moveRelative(1)">
         下一张 <span aria-hidden="true">→</span>
       </button>
     </div>
   </section>
 </template>
+
+<style scoped>
+.viewer-footer-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+</style>

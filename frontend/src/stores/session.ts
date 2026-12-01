@@ -1,9 +1,14 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import type { ConfigResponse } from '@/api/types'
+import type { ConfigResponse, DownloadLimits } from '@/api/types'
 import { parseDirectoryGeneration } from '@/api/http'
 import { cloneOptions, DEFAULT_OPTIONS, resolveFieldOptions, type FieldOptions } from '@/domain/fields'
 import { formatRootLabel } from '@/domain/format'
+
+export const DEFAULT_DOWNLOAD_LIMITS: DownloadLimits = {
+  max_images: 2000,
+  max_bytes: 2 * 1024 ** 3,
+}
 
 export type ServiceStatusMode = '' | 'online' | 'offline'
 
@@ -45,6 +50,16 @@ export const useSessionStore = defineStore('session', () => {
     stale.value = true
   }
 
+  const downloadLimits = computed<DownloadLimits>(() => {
+    const raw = config.value?.download_limits
+    const maxImages = Number(raw?.max_images)
+    const maxBytes = Number(raw?.max_bytes)
+    return {
+      max_images: Number.isFinite(maxImages) && maxImages > 0 ? maxImages : DEFAULT_DOWNLOAD_LIMITS.max_images,
+      max_bytes: Number.isFinite(maxBytes) && maxBytes > 0 ? maxBytes : DEFAULT_DOWNLOAD_LIMITS.max_bytes,
+    }
+  })
+
   return {
     config,
     options,
@@ -60,5 +75,6 @@ export const useSessionStore = defineStore('session', () => {
     applyConfig,
     useFallbackOptions,
     markStale,
+    downloadLimits,
   }
 })

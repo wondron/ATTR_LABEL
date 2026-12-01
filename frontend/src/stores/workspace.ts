@@ -3,6 +3,7 @@ import { deleteImage, getAnnotation, saveAnnotation as putAnnotation } from '@/a
 import { getConfig, getHealth } from '@/api/config'
 import { listDataDirectories, selectDataDirectory } from '@/api/directories'
 import { exportAnnotatedData } from '@/api/exportArchive'
+import { downloadImageArchive, downloadImageFile } from '@/api/imageDownload'
 import { API_ROOT, ApiError, parseDirectoryGeneration, setGenerationHooks } from '@/api/http'
 import { imagePreviewPath, listImages } from '@/api/images'
 import { postStatistics } from '@/api/statistics'
@@ -21,7 +22,8 @@ import {
   listFilteredImages,
   type AnnotationFilters,
 } from '@/domain/filters'
-import { folderNameFromPath, formatPercentage, parseContentDisposition } from '@/domain/format'
+import { fileNameFromImageId, saveBlob } from '@/domain/blob'
+import { folderNameFromPath, formatBytes, formatPercentage, parseContentDisposition } from '@/domain/format'
 import { imageKey, mergeImageItems } from '@/domain/images'
 import {
   scheduleSilentImageSync,
@@ -331,6 +333,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   function markDirectoryStale(detail?: unknown): void {
     const wasStale = session.stale
     session.markStale(detail)
+    useSelectionStore().clear()
     stopImageRealtimeSync()
     const dialog = document.getElementById('dataDirectoryDialog')
     if (dialog instanceof HTMLDialogElement && dialog.open) {
@@ -1410,14 +1413,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         response.headers.get('content-disposition') || '',
         `${folderName}.zip`,
       )
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = filename
-      document.body.append(link)
-      link.click()
-      link.remove()
-      window.setTimeout(() => URL.revokeObjectURL(url), 60000)
+      saveBlob(blob, filename)
       toasts.show('下载已准备好', filename, 'success')
     } catch (error) {
       if (generation !== session.directoryGeneration) return
@@ -1429,6 +1425,144 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
   }
 
+
+
+  function downloadErrorMessage(error: unknown): string {
+    if (error instanceof ApiError) {
+      const fallback = `下载失败（HTTP ${error.status}）`
+      if (!error.message || error.message === `请求失败（HTTP ${error.status}）`) return fallback
+      return error.message
+    }
+    return errorMessage(error)
+  }
+
+  function reportDownloadError(error: unknown): void {
+    if (isDirectoryChangedError(error)) {
+      markDirectoryStale(error instanceof ApiError ? error.detail : error)
+      return
+    }
+    const code = error instanceof ApiError ? error.code : undefined
+    if (code === 'download_too_large') {
+      const limits = useSessionStore().downloadLimits
+      toasts.show(
+        '所选图像过多',
+        `一次最多下载 ${limits.max_images} 张、合计 ${formatBytes(limits.max_bytes)}，请减少选择后重试。`,
+        'warning',
+        6500,
+      )
+      return
+    }
+    toasts.show(
+      '下载未完成',
+      downloadErrorMessage(error),
+      code === 'no_downloadable_images' ? 'warning' : 'error',
+      code === 'no_downloadable_images' ? 8000 : 8000,
+    )
+  }
+
+  async function finishImageDownload(
+    task: 'current' | 'selection',
+    request: Promise<{ blob: Blob; response: Response }>,
+    fallbackName: string,
+    packedHint?: number,
+  ): Promise<void> {
+    const downloads = useDownloadsStore()
+    if (downloads.downloading || session.stale || session.directoryGeneration == null) return
+    downloads.currentTask = task
+    const generation = session.directoryGeneration
+    try {
+      const { blob, response } = await request
+      if (generation !== session.directoryGeneration || session.stale) return
+      const filename = parseContentDisposition(response.headers.get('content-disposition') || '', fallbackName)
+      const skipped = Number(response.headers.get('X-Download-Skipped') || 0)
+      const count = Number(response.headers.get('X-Download-Count') || packedHint || 0)
+      saveBlob(blob, filename)
+      if (task === 'selection' && skipped > 0) {
+        toasts.show(
+          '部分图像未包含',
+          `已打包 ${count} 张；${skipped} 张已删除或仍在写入，详见压缩包内“未包含的文件.txt”。`,
+          'warning',
+          9000,
+        )
+      } else if (task === 'selection' && count > 0) {
+        toasts.show('下载已准备好', `${filename}（共 ${count} 张）`, 'success')
+      } else {
+        toasts.show('下载已准备好', filename, 'success')
+      }
+    } catch (error) {
+      if (generation !== session.directoryGeneration) return
+      reportDownloadError(error)
+    } finally {
+      downloads.currentTask = null
+    }
+  }
+
+  async function downloadCurrentImage(): Promise<void> {
+    const imageId = currentImageKey()
+    if (!imageId || useGuardsStore().downloadImageDisabled) return
+    await finishImageDownload(
+      'current',
+      downloadImageFile(imageId),
+      fileNameFromImageId(imageId),
+    )
+  }
+
+  function selectedIdsInListOrder(): string[] {
+    const selected = useSelectionStore().ids
+    return useImagesStore().filtered.map((item) => imageKey(item)).filter((id) => selected.has(id))
+  }
+
+  async function downloadSelectedImages(): Promise<void> {
+    const selection = useSelectionStore()
+    const downloads = useDownloadsStore()
+    if (useGuardsStore().downloadSelectedDisabled) return
+    const imageIds = selectedIdsInListOrder()
+    if (!imageIds.length) return
+    const limits = session.downloadLimits
+    if (imageIds.length > limits.max_images || selection.totalBytes > limits.max_bytes) {
+      toasts.show(
+        '所选图像过多',
+        `一次最多下载 ${limits.max_images} 张、合计 ${formatBytes(limits.max_bytes)}，请减少选择后重试。`,
+        'warning',
+        6500,
+      )
+      return
+    }
+    if (imageIds.length === 1) {
+      const imageId = imageIds[0] ?? ''
+      await finishImageDownload('selection', downloadImageFile(imageId), fileNameFromImageId(imageId))
+      return
+    }
+    if (downloads.downloading) return
+    const folderName = folderNameFromPath(String(session.config?.data_dir || session.rootPath), '图像')
+    await finishImageDownload(
+      'selection',
+      downloadImageArchive(imageIds),
+      `${folderName}_${imageIds.length}张.zip`,
+      imageIds.length,
+    )
+  }
+
+  function toggleMultiSelect(): void {
+    if (useGuardsStore().multiSelectToggleDisabled) return
+    const selection = useSelectionStore()
+    selection.setActive(!selection.active)
+  }
+
+  function toggleSelectedImage(imageId: string, shift = false): void {
+    if (useGuardsStore().selectionCheckboxDisabled) return
+    useSelectionStore().toggle(imageId, shift)
+  }
+
+  function selectAllFiltered(): void {
+    if (useGuardsStore().selectAllDisabled) return
+    useSelectionStore().selectAll()
+  }
+
+  function clearImageSelection(): void {
+    if (useGuardsStore().clearSelectionDisabled) return
+    useSelectionStore().clearIds()
+  }
 
   setImageEventActions({
     clearCurrentImage,
@@ -1484,6 +1618,12 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     onDirectoryPathInput,
     chooseDataDirectory,
     downloadAnnotatedData,
+    downloadCurrentImage,
+    downloadSelectedImages,
+    toggleMultiSelect,
+    toggleSelectedImage,
+    selectAllFiltered,
+    clearImageSelection,
   }
 })
 

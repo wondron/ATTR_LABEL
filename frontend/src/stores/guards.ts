@@ -5,6 +5,7 @@ import { useDirectoryBrowserStore } from './directoryBrowser'
 import { useDownloadsStore } from './downloads'
 import { useEditorStore } from './editor'
 import { useImagesStore } from './images'
+import { useSelectionStore } from './selection'
 import { useSessionStore } from './session'
 import { useStatisticsStore } from './statistics'
 
@@ -15,6 +16,7 @@ export const useGuardsStore = defineStore('guards', () => {
   const downloads = useDownloadsStore()
   const statistics = useStatisticsStore()
   const directoryBrowser = useDirectoryBrowserStore()
+  const selection = useSelectionStore()
 
   const currentFilteredIndex = computed(() => {
     const current = editor.currentImage
@@ -120,6 +122,38 @@ export const useGuardsStore = defineStore('guards', () => {
       || editor.deleting
       || downloads.downloading,
   )
+  const downloadImageDisabled = computed(
+    () =>
+      !hasImage.value
+      || downloads.downloading
+      || editor.deleting
+      || directoryBrowser.switchingFolder
+      || session.stale
+      || editor.imageStateUncertain
+      || noGen.value,
+  )
+  const multiSelectToggleDisabled = computed(
+    () => directoryBrowser.switchingFolder || session.stale || noGen.value,
+  )
+  const selectAllDisabled = computed(
+    () => !selection.active || images.filtered.length === 0,
+  )
+  const clearSelectionDisabled = computed(
+    () => !selection.active || selection.ids.size === 0,
+  )
+  const downloadSelectedDisabled = computed(
+    () =>
+      !selection.active
+      || selection.ids.size === 0
+      || downloads.downloading
+      || editor.deleting
+      || directoryBrowser.switchingFolder
+      || session.stale
+      || noGen.value,
+  )
+  const selectionCheckboxDisabled = computed(
+    () => !selection.active || directoryBrowser.switchingFolder || session.stale,
+  )
   const zoomOutDisabled = computed(() => editor.zoomFactor <= 0.35)
   const zoomInDisabled = computed(() => editor.zoomFactor >= 6)
 
@@ -169,6 +203,12 @@ export const useGuardsStore = defineStore('guards', () => {
     statisticsTitle,
     refreshStatisticsDisabled,
     downloadDisabled,
+    downloadImageDisabled,
+    multiSelectToggleDisabled,
+    selectAllDisabled,
+    clearSelectionDisabled,
+    downloadSelectedDisabled,
+    selectionCheckboxDisabled,
     chooseDataDirDisabled,
     zoomOutDisabled,
     zoomInDisabled,

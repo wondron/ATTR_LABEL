@@ -114,6 +114,30 @@ async function defaultHandle(
       document: { annotations: item?.annotations ?? { food_name: '已保存的包子' } },
     })
   }
+  if (request.path.endsWith('/image') && request.method === 'GET' && request.params.get('download') === 'true') {
+    const imageId = request.params.get('image_id') || 'image.jpg'
+    const name = imageId.replace(/\\/g, '/').split('/').filter(Boolean).at(-1) || imageId
+    return new Response('image-bytes', {
+      status: 200,
+      headers: {
+        'content-type': 'application/octet-stream',
+        'content-disposition': `attachment; filename="${name}"`,
+      },
+    })
+  }
+  if (request.path.endsWith('/images/download') && request.method === 'POST') {
+    const body = JSON.parse(String(request.options.body || '{}')) as { image_ids?: string[] }
+    const count = Array.isArray(body.image_ids) ? body.image_ids.length : 0
+    return new Response('zip', {
+      status: 200,
+      headers: {
+        'content-type': 'application/zip',
+        'content-disposition': "attachment; filename*=UTF-8''photos.zip",
+        'X-Download-Count': String(count),
+        'X-Download-Skipped': '0',
+      },
+    })
+  }
   if (request.path.endsWith('/image') && request.method === 'DELETE') {
     server.images = server.images.filter((entry) => entry.id !== request.params.get('image_id'))
     return jsonResponse({
