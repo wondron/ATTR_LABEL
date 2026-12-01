@@ -35,6 +35,9 @@ export type ImageEventActions = {
   selectImage: (id: string, options?: { skipPrompt?: boolean }) => Promise<void>
   loadPreview: (image: ImageListItem) => void
   markDirectoryStale: (detail?: unknown) => void
+  applyDeletedImageState: (imageId: string, outcome: unknown) => void
+  reconcileFilteredSelection: (preferredIndex?: number) => Promise<void>
+  onImagesSynced: () => void
 }
 
 const defaultActions: ImageEventActions = {
@@ -42,6 +45,9 @@ const defaultActions: ImageEventActions = {
   selectImage: async () => {},
   loadPreview: () => {},
   markDirectoryStale: () => {},
+  applyDeletedImageState: () => {},
+  reconcileFilteredSelection: async () => {},
+  onImagesSynced: () => {},
 }
 
 let actions: ImageEventActions = { ...defaultActions }
@@ -191,11 +197,11 @@ async function syncImagesSilently(options?: { autoSelectFirst?: boolean }): Prom
     if (editor.imageStateUncertain) {
       const remaining = incoming.find((item) => imageKey(item) === currentImageKey())
       if (!remaining) actions.clearCurrentImage()
-      else if (editor.currentImage) {
-        editor.currentImage = {
-          ...editor.currentImage,
+      else {
+        actions.applyDeletedImageState(currentImageKey(), {
+          image_exists: true,
           annotation_exists: remaining.annotation_exists,
-        }
+        })
       }
       editor.imageStateUncertain = false
     }
@@ -235,6 +241,8 @@ async function syncImagesSilently(options?: { autoSelectFirst?: boolean }): Prom
     if (canAutoSelect && images.filtered.length) {
       await actions.selectImage(images.filtered[0]?.image_id ?? "", { skipPrompt: true })
     }
+    if (Object.keys(images.annotationFilters).length) await actions.reconcileFilteredSelection()
+    actions.onImagesSynced()
     return true
   } catch (error) {
     if (requestedGeneration !== session.directoryGeneration) return false

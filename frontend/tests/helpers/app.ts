@@ -4,7 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import App from '@/annotation/App.vue'
 import { resetGenerationHooks } from '@/api/http'
 import { flush } from './flush'
-import { image, installTestDoubles, type ImageItem, type TestDoubles } from './server'
+import { image, installTestDoubles, type ImageItem, type RecordedRequest, type TestDoubles } from './server'
 
 function silenceImageLoading(): () => void {
   const proto = HTMLImageElement.prototype
@@ -33,6 +33,9 @@ export type MountedApp = TestDoubles & {
   edit: (value: string) => void
   key: (key: string, target?: EventTarget, extra?: Record<string, boolean>) => KeyboardEvent
   sync: () => Promise<void>
+  deletes: () => RecordedRequest[]
+  document: Document
+  window: Window
 }
 
 export async function settle(): Promise<void> {
@@ -43,8 +46,9 @@ export async function settle(): Promise<void> {
 
 export async function createApp(
   initial: ImageItem[] = [image('第一张.jpg'), image('第二张.jpg')],
+  config: Record<string, unknown> = {},
 ): Promise<MountedApp> {
-  const doubles = installTestDoubles(initial)
+  const doubles = installTestDoubles(initial, config)
   const restoreImage = silenceImageLoading()
   const pinia = createPinia()
   setActivePinia(pinia)
@@ -101,6 +105,11 @@ export async function createApp(
       target.dispatchEvent(event)
       return event
     },
+    deletes() {
+      return this.requests.filter((request) => request.method === 'DELETE' && request.path.endsWith('/image'))
+    },
+    document,
+    window,
     async sync() {
       const live = [...this.sources].reverse().find((source) => !source.closed)
       if (!live) throw new Error('missing live event source')
@@ -127,8 +136,9 @@ export async function createApp(
 
 export async function createSelectedApp(
   initial?: ImageItem[],
+  config: Record<string, unknown> = {},
 ): Promise<MountedApp> {
-  const app = await createApp(initial)
+  const app = await createApp(initial, config)
   if (app.visible().length) await app.select(app.visible()[0] ?? '')
   return app
 }

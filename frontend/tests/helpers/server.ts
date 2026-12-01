@@ -122,6 +122,39 @@ async function defaultHandle(
       directory_generation: 0,
     })
   }
+  if (request.path.endsWith('/data-directories')) {
+    const current = String(config.data_dir || config.image_root || '/data/当前文件夹')
+    const normalised = current.replaceAll('\\', '/')
+    const parent = normalised === '/' ? null : normalised.split('/').slice(0, -1).join('/') || '/'
+    const name = normalised.split('/').filter(Boolean).at(-1) || current
+    return jsonResponse({
+      directory_generation: 0,
+      mode: 'directory',
+      current_path: current,
+      parent_path: parent,
+      breadcrumbs: [{ name, path: current }],
+      directories: [{ name: 'sub', path: `${normalised.replace(/\/$/, '')}/sub` }],
+      allowed_data_roots: config.allowed_data_roots ?? [],
+    })
+  }
+    if (request.path.endsWith('/data-directory/select')) {
+    const body = JSON.parse(String(request.options.body || '{}')) as { path?: string; directory_generation?: number }
+    return jsonResponse({
+      status: 'selected',
+      changed: false,
+      data_dir: body.path || config.data_dir || '/data/当前文件夹',
+      directory_generation: body.directory_generation ?? 0,
+    })
+  }
+  if (request.path.endsWith('/export')) {
+    return new Response('zip', {
+      status: 200,
+      headers: {
+        'content-type': 'application/zip',
+        'content-disposition': "attachment; filename*=UTF-8''data.zip",
+      },
+    })
+  }
   if (request.path.endsWith('/statistics')) {
     const ids =
       request.method === 'POST'
@@ -204,7 +237,7 @@ export function installTestDoubles(
     tick: async (milliseconds: number) => {
       // Vitest fake timers skip deadlines at exactly now+ms. Advance one extra
       // millisecond so they fire the same way as the legacy helper (due <= now).
-      await vi.advanceTimersByTimeAsync(milliseconds > 0 ? milliseconds + 1 : 0)
+      await vi.advanceTimersByTimeAsync(milliseconds + 1)
       await flush()
     },
   }

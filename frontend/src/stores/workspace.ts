@@ -1,9 +1,12 @@
 import { defineStore } from 'pinia'
-import { getAnnotation, saveAnnotation as putAnnotation } from '@/api/annotation'
+import { deleteImage, getAnnotation, saveAnnotation as putAnnotation } from '@/api/annotation'
 import { getConfig, getHealth } from '@/api/config'
+import { listDataDirectories, selectDataDirectory } from '@/api/directories'
+import { exportAnnotatedData } from '@/api/exportArchive'
 import { API_ROOT, ApiError, parseDirectoryGeneration, setGenerationHooks } from '@/api/http'
 import { imagePreviewPath, listImages } from '@/api/images'
-import type { AnnotationDocument, AnnotationResponse, AnnotationValues, ImageListItem } from '@/api/types'
+import { postStatistics } from '@/api/statistics'
+import type { AnnotationDocument, AnnotationResponse, AnnotationValues, DirectoryListing, ImageListItem, StatisticsResponse } from '@/api/types'
 import type { FieldName } from '@/api/types'
 import {
   carriedNames,
@@ -13,7 +16,13 @@ import {
   validateDraft,
   type AnnotationDraft,
 } from '@/domain/annotations'
-import { imageKey } from '@/domain/images'
+import {
+  annotationFilterDefinitions,
+  listFilteredImages,
+  type AnnotationFilters,
+} from '@/domain/filters'
+import { folderNameFromPath, formatPercentage, parseContentDisposition } from '@/domain/format'
+import { imageKey, mergeImageItems } from '@/domain/images'
 import {
   scheduleSilentImageSync,
   setImageEventActions,
@@ -21,10 +30,14 @@ import {
   stopImageRealtimeSync,
 } from '@/composables/useImageEvents'
 import { changeZoom, fitImage } from '@/composables/useZoom'
+import { useDirectoryBrowserStore } from './directoryBrowser'
+import { useDownloadsStore } from './downloads'
 import { useEditorStore } from './editor'
 import { useGuardsStore } from './guards'
 import { normaliseImageItems, useImagesStore } from './images'
+import { useSelectionStore } from './selection'
 import { useSessionStore } from './session'
+import { useStatisticsStore } from './statistics'
 import { useToastsStore } from './toasts'
 
 function errorMessage(error: unknown): string {
@@ -350,12 +363,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       getDirectoryGeneration: () => session.directoryGeneration,
       markStale: (detail) => markDirectoryStale(detail),
     })
-    setImageEventActions({
-      clearCurrentImage,
-      selectImage,
-      loadPreview,
-      markDirectoryStale,
-    })
     applyDraft(createEmptyAnnotations(session.config), false)
     await loadConfig()
     await loadImages()
@@ -365,10 +372,12 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
   function setSearch(value: string): void {
     images.search = value
+    onListScopeChanged()
   }
 
   function setStatusFilter(value: string): void {
     images.statusFilter = value as typeof images.statusFilter
+    onListScopeChanged()
   }
 
   function zoomIn(): void {
@@ -646,6 +655,11 @@ export const useWorkspaceStore = defineStore('workspace', () => {
           if (carry) applyCarriedNames(carriedNames(savedAnnotations as unknown as Partial<Record<string, unknown>>), nextImageId)
         }
       }
+      if (Object.keys(images.annotationFilters).length && !editedWhileSaving) {
+        editor.saving = false
+        await reconcileFilteredSelection(beforeSaveIndex)
+      }
+      if (useStatisticsStore().open) void loadStatistics()
       return true
     } catch (error) {
       if (sequence !== editor.loadSequence) return false
@@ -665,15 +679,767 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
   }
 
-  function deleteCurrentImage(): void {
-    // Deletion is implemented in M5.
+
+  function canDiscardCurrentChanges(): boolean {
+    if (!editor.dirty) return true
+    const leave = window.confirm('当前标注尚未保存。要放弃修改并切换图像吗？')
+    if (leave && editor.currentImage) images.clearDraft(currentImageKey())
+    return leave
   }
+
+  function onListScopeChanged(): void {
+    if (Object.keys(images.annotationFilters).length) void reconcileFilteredSelection()
+    if (useStatisticsStore().open) void loadStatistics()
+  }
+
+  function dialogElement(id: string): HTMLDialogElement | null {
+    const node = document.getElementById(id)
+    return node instanceof HTMLDialogElement ? node : null
+  }
+
+  function setDialogOpenClass(): void {
+    const open = ['annotationFilterDialog', 'statisticsDialog', 'dataDirectoryDialog'].some((id) => {
+      const dialog = dialogElement(id)
+      return Boolean(dialog?.open)
+    })
+    document.body.classList.toggle('dialog-open', open)
+  }
+
+  function deletionOutcome(value: unknown): Record<string, unknown> | null {
+    if (value instanceof ApiError) return deletionOutcome(value.detail)
+    if (!value || typeof value !== 'object') return null
+    const record = value as Record<string, unknown>
+    if (typeof record.image_exists === 'boolean') return record
+    if (record.detail && typeof record.detail === 'object' && !Array.isArray(record.detail)) {
+      return deletionOutcome(record.detail)
+    }
+    return record
+  }
+
+  function applyDeletedImageState(imageId: string, outcome: unknown): void {
+    const result = deletionOutcome(outcome)
+    if (!result || typeof result.image_exists !== 'boolean') return
+    editor.imageStateUncertain = false
+    const targetKey = imageKey(imageId)
+    if (!result.image_exists) {
+      if (currentImageKey() === targetKey) clearCurrentImage()
+      images.items = images.items.filter((item) => imageKey(item) !== targetKey)
+      images.clearDraft(targetKey)
+    } else if (typeof result.annotation_exists === 'boolean') {
+      images.items = images.items.map((item) => {
+        if (imageKey(item) !== targetKey) return item
+        const next = { ...item, annotation_exists: result.annotation_exists as boolean }
+        if (!result.annotation_exists) {
+          next.annotation_valid = null
+          next.annotations = null
+          next.revision = '__missing__'
+        }
+        return next
+      })
+      if (currentImageKey() === targetKey) {
+        const hadAnnotation = editor.annotationExists
+        editor.annotationExists = Boolean(result.annotation_exists)
+        if (!result.annotation_exists) {
+          editor.annotationInvalid = false
+          editor.revision = '__missing__'
+          if (hadAnnotation || editor.dirty) markDirty()
+          else {
+            editor.setAnnotationState('unlabeled', '未标注')
+            editor.setSaveState('', '尚未保存标注')
+          }
+        }
+        const current = images.items.find((item) => imageKey(item) === targetKey)
+        if (current) editor.currentImage = current
+      }
+    }
+    images.recalculateCounts()
+  }
+
+  async function deleteCurrentImage(): Promise<void> {
+    const downloads = useDownloadsStore()
+    if (
+      !editor.currentImage
+      || editor.deleting
+      || downloads.downloading
+      || editor.saving
+      || editor.loadingAnnotation
+      || useDirectoryBrowserStore().switchingFolder
+      || session.stale
+      || editor.imageStateUncertain
+    ) return
+    const imageId = currentImageKey()
+    const imageName = String(editor.currentImage.name || imageId)
+    const confirmText = `删除照片：${imageName}\n\n将从磁盘永久删除原图及对应标注文件，无法恢复${editor.dirty ? '\n当前未保存的标注也会丢失。' : ''}\n\n确认删除吗？`
+    if (!window.confirm(confirmText)) return
+
+    const generation = session.directoryGeneration
+    const guards = useGuardsStore()
+    const index = guards.currentFilteredIndex
+    const nextIds = images.filtered.slice(index + 1).map((item) => imageKey(item))
+    editor.deleting = true
+    images.listRevision += 1
+    let deletionError: unknown = null
+    let outcome: unknown = null
+    try {
+      try {
+        outcome = await deleteImage(imageId)
+      } catch (error) {
+        deletionError = error
+        outcome = deletionOutcome(error)
+        if (isDirectoryChangedError(error)) {
+          markDirectoryStale(error instanceof ApiError ? error.detail : error)
+          return
+        }
+      }
+      if (generation !== session.directoryGeneration || session.stale) return
+      applyDeletedImageState(imageId, outcome)
+      try {
+        const payload = await listImages()
+        if (generation !== session.directoryGeneration || session.stale) return
+        const incoming = normaliseImageItems(payload)
+        const remaining = incoming.find((item) => imageKey(item) === imageId)
+        if (!remaining && deletionOutcome(outcome)?.image_exists !== true && currentImageKey() === imageId) {
+          clearCurrentImage()
+        }
+        const mergedCurrent = editor.currentImage
+        const merged = mergeImageItems({
+          previousItems: images.items,
+          incomingItems: incoming,
+          currentImage: mergedCurrent,
+          hasAttributeFilters: Object.keys(images.annotationFilters).length > 0,
+          dirty: editor.dirty,
+          draftImageIds: images.draftImageIds,
+        })
+        images.items = merged.items
+        images.draftImageIds = merged.draftImageIds
+        if (merged.currentCleared) clearCurrentImage()
+        else if (merged.currentImage) editor.currentImage = merged.currentImage
+        if (remaining) {
+          applyDeletedImageState(imageId, {
+            image_exists: true,
+            annotation_exists: remaining.annotation_exists,
+          })
+        }
+        editor.imageStateUncertain = false
+        images.applySummary(payload.summary)
+      } catch (error) {
+        if (isDirectoryChangedError(error)) {
+          markDirectoryStale(error instanceof ApiError ? error.detail : error)
+          return
+        }
+        if (typeof deletionOutcome(outcome)?.image_exists !== 'boolean') editor.imageStateUncertain = true
+        toasts.show('列表同步失败', `${errorMessage(error)}；恢复连接后将自动核对磁盘状态。`, 'warning', 8500)
+      }
+      if (deletionError) {
+        toasts.show('删除失败', errorMessage(deletionError), 'error', 10000)
+        if (editor.currentImage) editor.setBanner('error', '删除失败', errorMessage(deletionError))
+      } else {
+        toasts.show('已永久删除', imageName, 'success')
+      }
+    } finally {
+      editor.deleting = false
+      images.listRevision += 1
+      images.recalculateCounts()
+      if (generation === session.directoryGeneration && !session.stale) {
+        if (!editor.currentImage && images.filtered.length) {
+          const nextId = nextIds.find((id) => images.filtered.some((item) => imageKey(item) === id))
+          const fallback = images.filtered[Math.max(0, Math.min(index, images.filtered.length - 1))]
+          await selectImage(nextId || fallback?.image_id || '', { skipPrompt: true })
+        }
+        scheduleSilentImageSync({ delay: 0, autoSelectFirst: true })
+        if (useStatisticsStore().open) void loadStatistics()
+      }
+    }
+  }
+
+  function setFolderSwitchBusy(busy: boolean): void {
+    useDirectoryBrowserStore().switchingFolder = busy
+  }
+
+  function normaliseDirectoryItem(item: unknown): { name: string; path: string } | null {
+    if (typeof item === 'string') {
+      const path = item.trim()
+      if (!path) return null
+      return { name: path === '/' ? '/' : (path.split('/').filter(Boolean).pop() || path), path }
+    }
+    if (!item || typeof item !== 'object') return null
+    const record = item as Record<string, unknown>
+    const path = String(record.path || record.full_path || record.data_dir || '').trim()
+    if (!path) return null
+    const name = String(record.name || record.label || '').trim()
+      || (path === '/' ? '/' : path.split('/').filter(Boolean).pop())
+      || path
+    return { name, path }
+  }
+
+  function selectBrowsedDirectory(path: string): void {
+    const directoryBrowser = useDirectoryBrowserStore()
+    const selectedPath = String(path || '').trim()
+    if (!selectedPath) return
+    directoryBrowser.selectedPath = selectedPath
+    directoryBrowser.selectedText = selectedPath
+    directoryBrowser.pathInput = selectedPath
+    directoryBrowser.errorText = ''
+  }
+
+  function onDirectoryPathInput(value: string): void {
+    const directoryBrowser = useDirectoryBrowserStore()
+    directoryBrowser.pathInput = value
+    if (value.trim() === directoryBrowser.selectedPath) return
+    directoryBrowser.selectedPath = ''
+    directoryBrowser.selectedText = '请转到该地址后选择'
+    directoryBrowser.errorText = ''
+  }
+
+  async function browseDataDirectories(path: string | null): Promise<void> {
+    const directoryBrowser = useDirectoryBrowserStore()
+    if (directoryBrowser.switchingFolder || directoryBrowser.browsingFolder) return
+    const requestedPath = path == null ? '' : String(path).trim()
+    if (requestedPath && !requestedPath.startsWith('/')) {
+      directoryBrowser.errorText = '请输入以 / 开头的 Linux 服务器绝对路径。'
+      return
+    }
+    const sequence = (directoryBrowser.browseSequence += 1)
+    directoryBrowser.errorText = ''
+    directoryBrowser.browsingFolder = true
+    try {
+      const result = await listDataDirectories(requestedPath || undefined, directoryBrowser.switchGeneration)
+      if (sequence !== directoryBrowser.browseSequence || !dialogElement('dataDirectoryDialog')?.open) return
+      const generation = parseDirectoryGeneration(result)
+      if (generation != null) directoryBrowser.switchGeneration = generation
+      const mode = result && result.mode === 'roots' ? 'roots' : 'directory'
+      const raw = result as DirectoryListing & Record<string, unknown>
+      const currentPath = String(raw.current_path || raw.browse_path || raw.path || '').trim()
+      const parentPathValue = raw.parent_path ?? raw.parent
+      const parentPath = parentPathValue == null ? null : String(parentPathValue)
+      const rawDirectories = Array.isArray(raw.directories)
+        ? raw.directories
+        : (Array.isArray(raw.items) ? raw.items : (Array.isArray(raw.roots) ? raw.roots : []))
+      directoryBrowser.browseMode = mode
+      directoryBrowser.browsePath = currentPath
+      directoryBrowser.browseParentPath = parentPath
+      directoryBrowser.selectedPath = mode === 'directory' ? currentPath : ''
+      directoryBrowser.pathInput = currentPath
+      directoryBrowser.browseText = currentPath || '可用位置'
+      directoryBrowser.selectedText = directoryBrowser.selectedPath || '尚未选择'
+      const allowedRoots = Array.isArray(result.allowed_data_roots)
+        ? result.allowed_data_roots.map((item) => String(item)).filter(Boolean)
+        : []
+      if (allowedRoots.length) directoryBrowser.allowedRootsText = allowedRoots.join('；')
+      directoryBrowser.breadcrumbs = (result.breadcrumbs || []).map(normaliseDirectoryItem).filter((item): item is { name: string; path: string } => Boolean(item))
+      directoryBrowser.items = rawDirectories.map(normaliseDirectoryItem).filter((item): item is { name: string; path: string } => Boolean(item))
+    } catch (error) {
+      if (sequence !== directoryBrowser.browseSequence) return
+      if (isDirectoryChangedError(error)) {
+        closeDataDirectoryDialog(true)
+        markDirectoryStale(error instanceof ApiError ? error.detail : error)
+      } else {
+        directoryBrowser.errorText = errorMessage(error)
+        directoryBrowser.items = []
+      }
+    } finally {
+      if (sequence === directoryBrowser.browseSequence) directoryBrowser.browsingFolder = false
+    }
+  }
+
+  function browseEnteredDataDirectory(): void {
+    const directoryBrowser = useDirectoryBrowserStore()
+    const requestedPath = directoryBrowser.pathInput.trim()
+    if (!requestedPath || !requestedPath.startsWith('/')) {
+      directoryBrowser.errorText = '请输入以 / 开头的 Linux 服务器绝对路径。'
+      document.getElementById('dataDirectoryPathInput')?.focus()
+      return
+    }
+    void browseDataDirectories(requestedPath)
+  }
+
+  function resetWorkspaceForDirectorySwitch(dataDir: string, directoryGeneration: number | null): void {
+    stopImageRealtimeSync()
+    editor.loadSequence += 1
+    images.listRevision += 1
+    editor.imageStateUncertain = false
+    clearPreviewRetryTimer()
+    images.resetListState()
+    editor.hasSelectedImage = false
+    editor.zoomFactor = 1
+    editor.fitScale = 1
+    useStatisticsStore().resetView()
+    useStatisticsStore().open = false
+    useStatisticsStore().sequence += 1
+    useSelectionStore().clear()
+    session.directoryGeneration = directoryGeneration
+    session.stale = false
+    session.config = null
+    closeAnnotationFilter(true)
+    session.setRootPath(dataDir)
+    const statsDialog = dialogElement('statisticsDialog')
+    if (statsDialog?.open) statsDialog.close()
+    clearCurrentImage()
+    editor.setBanner('info', '等待选择', '选择图像后开始标注。')
+    applyDraft(createEmptyAnnotations(session.config), false)
+  }
+
+  async function openDataDirectoryDialog(): Promise<void> {
+    const directoryBrowser = useDirectoryBrowserStore()
+    const downloads = useDownloadsStore()
+    if (
+      directoryBrowser.switchingFolder
+      || directoryBrowser.browsingFolder
+      || editor.loadingAnnotation
+      || editor.saving
+      || editor.deleting
+      || downloads.downloading
+    ) return
+
+    let dialogConfig = (session.config ?? {}) as Record<string, unknown>
+    if (session.stale || session.directoryGeneration == null || !session.config) {
+      try {
+        dialogConfig = await getConfig() as unknown as Record<string, unknown>
+      } catch (error) {
+        toasts.show('无法读取当前目录', errorMessage(error), 'error', 7000)
+        return
+      }
+    }
+    const dialogGeneration = parseDirectoryGeneration(dialogConfig)
+    if (dialogGeneration == null) {
+      toasts.show('暂时无法切换', '服务未返回有效的目录状态，请刷新页面后重试。', 'warning', 6500)
+      return
+    }
+    directoryBrowser.switchGeneration = dialogGeneration
+    directoryBrowser.browseSequence += 1
+    directoryBrowser.browseMode = 'roots'
+    directoryBrowser.browsePath = ''
+    directoryBrowser.browseParentPath = null
+    directoryBrowser.selectedPath = ''
+    directoryBrowser.items = []
+    directoryBrowser.breadcrumbs = []
+    const currentPath = String(dialogConfig.data_dir || session.rootPath || '').trim()
+    const allowedRoots = Array.isArray(dialogConfig.allowed_data_roots)
+      ? dialogConfig.allowed_data_roots.map((item) => String(item)).filter(Boolean)
+      : []
+    directoryBrowser.pathInput = currentPath
+    directoryBrowser.browseText = '正在读取…'
+    directoryBrowser.selectedText = '尚未选择'
+    directoryBrowser.currentText = currentPath
+    directoryBrowser.allowedRootsText = allowedRoots.length
+      ? allowedRoots.join('；')
+      : '未限制（建议在服务配置中设置）'
+    directoryBrowser.errorText = ''
+    const dialog = dialogElement('dataDirectoryDialog')
+    dialog?.showModal()
+    directoryBrowser.open = true
+    document.body.classList.add('dialog-open')
+    void browseDataDirectories(currentPath)
+  }
+
+  function closeDataDirectoryDialog(force = false): void {
+    const directoryBrowser = useDirectoryBrowserStore()
+    const dialog = dialogElement('dataDirectoryDialog')
+    if (!force && (directoryBrowser.switchingFolder || directoryBrowser.browsingFolder || !dialog?.open)) return
+    directoryBrowser.browseSequence += 1
+    directoryBrowser.browsingFolder = false
+    dialog?.close()
+    directoryBrowser.open = false
+    setDialogOpenClass()
+    directoryBrowser.switchGeneration = null
+    directoryBrowser.selectedPath = ''
+    document.getElementById('chooseDataDirButton')?.focus({ preventScroll: true })
+  }
+
+  async function chooseDataDirectory(event?: Event): Promise<void> {
+    event?.preventDefault()
+    const directoryBrowser = useDirectoryBrowserStore()
+    const downloads = useDownloadsStore()
+    if (
+      directoryBrowser.switchingFolder
+      || directoryBrowser.browsingFolder
+      || editor.loadingAnnotation
+      || editor.saving
+      || editor.deleting
+      || downloads.downloading
+    ) return
+    if (directoryBrowser.switchGeneration == null) {
+      directoryBrowser.errorText = '服务目录状态尚未就绪，请刷新页面后重试。'
+      return
+    }
+    const requestedPath = directoryBrowser.selectedPath.trim()
+    directoryBrowser.errorText = ''
+    if (!requestedPath) {
+      directoryBrowser.errorText = '请先在列表中选择一个文件夹；也可以输入地址并点击“转到”。'
+      document.getElementById('dataDirectoryPathInput')?.focus()
+      return
+    }
+    if (!requestedPath.startsWith('/')) {
+      directoryBrowser.errorText = '目录必须是以 / 开头的 Linux 绝对路径。'
+      document.getElementById('dataDirectoryPathInput')?.focus()
+      return
+    }
+    if (editor.dirty) {
+      const leave = window.confirm('当前标注尚未保存。切换文件夹会放弃这些修改，是否继续？')
+      if (!leave) return
+    }
+
+    let busyReleased = false
+    const wasDirectoryStale = session.stale
+    setFolderSwitchBusy(true)
+    try {
+      const result = await selectDataDirectory({
+        path: requestedPath,
+        directory_generation: directoryBrowser.switchGeneration,
+      })
+      const selectedGeneration = parseDirectoryGeneration(result)
+      const dataDir = String(result.data_dir || '').trim()
+      const generationChanged = selectedGeneration !== session.directoryGeneration
+      if (!result.changed && !generationChanged && !wasDirectoryStale) {
+        if (dataDir) session.setRootPath(dataDir)
+        closeDataDirectoryDialog(true)
+        toasts.show('文件夹未变化', '选择的是当前文件夹。', 'info')
+        return
+      }
+      closeDataDirectoryDialog(true)
+      resetWorkspaceForDirectorySwitch(dataDir, selectedGeneration)
+      await loadConfig()
+      const loaded = await loadImages()
+      setFolderSwitchBusy(false)
+      busyReleased = true
+      if (loaded) {
+        toasts.show(
+          '文件夹已切换',
+          session.rootPathText.trim() || dataDir || '图像列表已刷新',
+          'success',
+          5000,
+        )
+      }
+      startImageRealtimeSync()
+    } catch (error) {
+      if (isDirectoryChangedError(error)) {
+        closeDataDirectoryDialog(true)
+        markDirectoryStale(error instanceof ApiError ? error.detail : error)
+      } else {
+        directoryBrowser.errorText = errorMessage(error)
+        document.getElementById('dataDirectoryPathInput')?.focus()
+      }
+    } finally {
+      if (!busyReleased) {
+        setFolderSwitchBusy(false)
+        startImageRealtimeSync()
+        scheduleSilentImageSync({ delay: 0, autoSelectFirst: true })
+      }
+      const dialog = dialogElement('dataDirectoryDialog')
+      if (dialog?.open) document.getElementById('dataDirectoryPathInput')?.focus({ preventScroll: true })
+      else document.getElementById('chooseDataDirButton')?.focus({ preventScroll: true })
+    }
+  }
+
+  function numberOr(value: unknown, fallback: number): number {
+    return Number.isFinite(Number(value)) ? Number(value) : fallback
+  }
+
+  function setStatisticsBusy(busy: boolean): void {
+    useStatisticsStore().loading = busy
+  }
+
+  function renderStatisticsLoading(): void {
+    const statistics = useStatisticsStore()
+    statistics.overviewHidden = true
+    statistics.contextHidden = true
+    statistics.message = null
+    statistics.fields = []
+    statistics.showingLoading = true
+    statistics.statusText = '正在汇总属性分布。'
+  }
+
+  function renderStatisticsMessage(type: 'empty' | 'error', title: string, message: string, retryable: boolean): void {
+    const statistics = useStatisticsStore()
+    statistics.showingLoading = false
+    statistics.fields = []
+    statistics.message = { type, title, text: message, retryable }
+    statistics.statusText = `${title}。${message}`
+  }
+
+  function renderStatisticsSummary(summary: StatisticsResponse['summary'] | undefined): StatisticsResponse['summary'] {
+    const statistics = useStatisticsStore()
+    const total = numberOr(summary?.total, 0)
+    const labeled = numberOr(summary?.labeled, 0)
+    const valid = numberOr(summary?.valid, 0)
+    const unlabeled = numberOr(summary?.unlabeled, 0)
+    const invalid = numberOr(summary?.invalid, 0)
+    const coverage = total > 0 ? valid * 100 / total : 0
+    statistics.summary = { total, labeled, valid, unlabeled, invalid }
+    statistics.coverageText = formatPercentage(coverage)
+    statistics.labeledDetail = `共 ${labeled} 份已保存 JSON`
+    statistics.totalDetail = `筛选范围共 ${total} 张图像`
+    statistics.overviewHidden = false
+    return statistics.summary
+  }
+
+  function renderStatistics(payload: StatisticsResponse | Record<string, unknown>): void {
+    const statistics = useStatisticsStore()
+    const summary = renderStatisticsSummary((payload as StatisticsResponse).summary)
+    const fields = Array.isArray((payload as StatisticsResponse).fields) ? (payload as StatisticsResponse).fields : []
+    if (!summary.valid) {
+      statistics.contextHidden = true
+      renderStatisticsMessage(
+        'empty',
+        summary.total ? '当前筛选结果中没有有效标注' : '当前筛选结果为空',
+        !summary.total
+          ? '请调整文件名、标注状态或数据筛查条件后重试。'
+          : summary.invalid
+            ? '请先修复异常 JSON，或继续完成并保存标注。'
+            : '请完成并保存标注，或调整筛选条件。',
+        false,
+      )
+      return
+    }
+    if (!fields.length) {
+      statistics.contextHidden = true
+      renderStatisticsMessage('empty', '暂无属性数据', '当前有效标注中没有可展示的属性。', false)
+      return
+    }
+    statistics.showingLoading = false
+    statistics.message = null
+    statistics.fields = fields
+    statistics.contextHidden = false
+    statistics.statusText = `统计加载完成，共 ${summary.valid} 份有效标注，${fields.length} 项属性。`
+    statistics.updatedAt = `更新于 ${new Intl.DateTimeFormat('zh-CN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }).format(new Date())}`
+  }
+
+  async function loadStatistics(): Promise<void> {
+    const statistics = useStatisticsStore()
+    const directoryBrowser = useDirectoryBrowserStore()
+    if (session.stale || directoryBrowser.switchingFolder || session.directoryGeneration == null) return
+    if (statistics.loading) {
+      statistics.pending = true
+      return
+    }
+    statistics.pending = false
+    const sequence = (statistics.sequence += 1)
+    const requestedGeneration = session.directoryGeneration
+    const imageIds = images.filtered.map((item) => imageKey(item))
+    setStatisticsBusy(true)
+    renderStatisticsLoading()
+    try {
+      const payload = await postStatistics(imageIds)
+      const responseGeneration = parseDirectoryGeneration(payload)
+      if (sequence !== statistics.sequence || requestedGeneration !== session.directoryGeneration) return
+      if (responseGeneration != null && requestedGeneration != null && responseGeneration !== requestedGeneration) {
+        markDirectoryStale(payload)
+        return
+      }
+      if (statistics.pending) return
+      renderStatistics(payload || {})
+      session.setServiceStatus('online', '服务正常')
+    } catch (error) {
+      if (sequence !== statistics.sequence || requestedGeneration !== session.directoryGeneration) return
+      if (isDirectoryChangedError(error)) markDirectoryStale(error instanceof ApiError ? error.detail : error)
+      if (statistics.pending && !session.stale) return
+      statistics.overviewHidden = true
+      statistics.contextHidden = true
+      renderStatisticsMessage('error', '统计加载失败', errorMessage(error), !session.stale)
+    } finally {
+      if (sequence === statistics.sequence) {
+        const refreshPending = statistics.pending
+        statistics.pending = false
+        setStatisticsBusy(false)
+        if (refreshPending && dialogElement('statisticsDialog')?.open) void loadStatistics()
+      }
+    }
+  }
+
+  function openStatistics(): void {
+    const directoryBrowser = useDirectoryBrowserStore()
+    if (directoryBrowser.switchingFolder || session.stale || session.directoryGeneration == null) return
+    const dialog = dialogElement('statisticsDialog')
+    if (dialog && !dialog.open) dialog.showModal()
+    useStatisticsStore().open = true
+    document.body.classList.add('dialog-open')
+    void loadStatistics()
+  }
+
+  function closeStatistics(): void {
+    const dialog = dialogElement('statisticsDialog')
+    if (dialog?.open) dialog.close()
+    useStatisticsStore().pending = false
+    useStatisticsStore().open = false
+    setDialogOpenClass()
+  }
+
+  function annotationFilterBusy(): boolean {
+    return editor.saving || editor.deleting || editor.loadingAnnotation
+      || useDirectoryBrowserStore().switchingFolder
+      || session.stale || editor.imageStateUncertain || session.directoryGeneration == null
+  }
+
+  function openAnnotationFilter(): void {
+    if (annotationFilterBusy()) return
+    const dialog = dialogElement('annotationFilterDialog')
+    dialog?.showModal()
+    document.body.classList.add('dialog-open')
+    dialog?.dispatchEvent(new Event('opened'))
+    const first = dialog?.querySelector('select')
+    if (first instanceof HTMLElement) first.focus()
+  }
+
+  function closeAnnotationFilter(_silent = false): void {
+    const dialog = dialogElement('annotationFilterDialog')
+    if (dialog?.open) dialog.close()
+    setDialogOpenClass()
+    const openButton = document.getElementById('openFilterButton')
+    if (!_silent && openButton instanceof HTMLButtonElement && !openButton.disabled) {
+      openButton.focus()
+    }
+  }
+
+  function readAnnotationFilters(): AnnotationFilters {
+    const filters: AnnotationFilters = {}
+    const definitions = annotationFilterDefinitions(session.config, session.options)
+    for (const field of definitions) {
+      const modeInput = document.getElementById(`annotationFilterMode_${field.name}`)
+      if (!(modeInput instanceof HTMLSelectElement)) continue
+      const mode = modeInput.value
+      if (mode === 'all') continue
+      if (mode === 'default' || mode === 'filled') {
+        filters[field.name] = { mode }
+      } else if (field.multiple) {
+        const group = document.getElementById(`annotationFilterChoices_${field.name}`)
+        const values = group
+          ? [...group.querySelectorAll<HTMLInputElement>('input:checked')].map((input) => input.value)
+          : []
+        if (!values.length) throw new Error(`请至少选择一个${field.label}筛选值。`)
+        filters[field.name] = { mode: 'value', values }
+      } else {
+        const input = document.getElementById(`annotationFilterValue_${field.name}`)
+        if (!(input instanceof HTMLInputElement || input instanceof HTMLSelectElement)) continue
+        const value = input.value.trim()
+        if (!value) {
+          input.focus()
+          throw new Error(`请填写${field.label}筛选值；筛选未指定值请选“默认值”。`)
+        }
+        if (field.numeric) {
+          const number = Number(value)
+          const invalid = !Number.isFinite(number)
+            || (!field.decimal && !Number.isInteger(number))
+            || (field.name === 'food_count' && number < 0)
+            || (field.name === 'food_size' && number <= 0)
+          if (invalid) {
+            input.focus()
+            throw new Error(`请填写有效的${field.label}${field.decimal ? '数值' : '整数'}。`)
+          }
+          filters[field.name] = { mode: mode === 'contains' ? 'contains' : 'value', value: number }
+        } else {
+          filters[field.name] = { mode: mode === 'contains' ? 'contains' : 'value', value }
+        }
+      }
+    }
+    return filters
+  }
+
+  async function reconcileFilteredSelection(preferredIndex = 0): Promise<void> {
+    if (
+      !editor.hasSelectedImage
+      || editor.dirty
+      || editor.saving
+      || editor.deleting
+      || editor.loadingAnnotation
+      || useDirectoryBrowserStore().switchingFolder
+      || session.stale
+    ) return
+    const currentIndex = images.filtered.findIndex((item) => imageKey(item) === currentImageKey())
+    if (editor.currentImage && currentIndex >= 0) return
+    const target = images.filtered[Math.max(0, Math.min(preferredIndex, images.filtered.length - 1))]
+    if (target) await selectImage(target.image_id, { skipPrompt: true })
+    else clearCurrentImage()
+  }
+
+  async function commitAnnotationFilters(filters: AnnotationFilters): Promise<void> {
+    if (annotationFilterBusy()) return
+    const defaults = createEmptyAnnotations(session.config)
+    const matching = listFilteredImages(images.items, {
+      search: images.search,
+      statusFilter: images.statusFilter,
+      annotationFilters: filters,
+      defaults,
+      draftImageIds: images.draftImageIds,
+    })
+    const leaving = Boolean(editor.currentImage && !matching.some((item) => imageKey(item) === currentImageKey()))
+    if (leaving && !canDiscardCurrentChanges()) return
+    if (leaving) clearCurrentImage()
+    images.annotationFilters = filters
+    closeAnnotationFilter()
+    await reconcileFilteredSelection()
+    if (useStatisticsStore().open) void loadStatistics()
+  }
+
+  async function applyAnnotationFilters(event?: Event): Promise<void> {
+    event?.preventDefault()
+    try {
+      await commitAnnotationFilters(readAnnotationFilters())
+    } catch (error) {
+      const node = document.getElementById('annotationFilterError')
+      if (node) node.textContent = errorMessage(error)
+    }
+  }
+
+  function resetAnnotationFilterDraft(): void {
+    const error = document.getElementById('annotationFilterError')
+    if (error) error.textContent = ''
+  }
+
+  async function downloadAnnotatedData(): Promise<void> {
+    const downloads = useDownloadsStore()
+    const directoryBrowser = useDirectoryBrowserStore()
+    if (
+      downloads.downloading
+      || directoryBrowser.switchingFolder
+      || editor.deleting
+      || editor.saving
+      || session.stale
+      || session.directoryGeneration == null
+    ) return
+    downloads.currentTask = 'export'
+    const generation = session.directoryGeneration
+    const folderName = folderNameFromPath(String(session.config?.data_dir || session.rootPath), '已标注数据')
+    try {
+      const { blob, response } = await exportAnnotatedData()
+      if (generation !== session.directoryGeneration || session.stale) return
+      const filename = parseContentDisposition(
+        response.headers.get('content-disposition') || '',
+        `${folderName}.zip`,
+      )
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = filename
+      document.body.append(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000)
+      toasts.show('下载已准备好', filename, 'success')
+    } catch (error) {
+      if (generation !== session.directoryGeneration) return
+      if (isDirectoryChangedError(error)) markDirectoryStale(error instanceof ApiError ? error.detail : error)
+      const code = error instanceof ApiError ? error.code : undefined
+      toasts.show('下载未完成', errorMessage(error), code === 'no_annotated_data' ? 'info' : 'error', 8000)
+    } finally {
+      downloads.currentTask = null
+    }
+  }
+
 
   setImageEventActions({
     clearCurrentImage,
     selectImage,
     loadPreview,
     markDirectoryStale,
+    applyDeletedImageState,
+    reconcileFilteredSelection,
+    onImagesSynced: () => {
+      if (useStatisticsStore().open) void loadStatistics()
+    },
   })
 
   return {
@@ -700,6 +1466,24 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     saveAnnotation,
     applyCarriedNames,
     deleteCurrentImage,
+    applyDeletedImageState,
+    reconcileFilteredSelection,
+    openAnnotationFilter,
+    closeAnnotationFilter,
+    applyAnnotationFilters,
+    commitAnnotationFilters,
+    resetAnnotationFilterDraft,
+    openStatistics,
+    closeStatistics,
+    loadStatistics,
+    openDataDirectoryDialog,
+    closeDataDirectoryDialog,
+    browseDataDirectories,
+    browseEnteredDataDirectory,
+    selectBrowsedDirectory,
+    onDirectoryPathInput,
+    chooseDataDirectory,
+    downloadAnnotatedData,
   }
 })
 

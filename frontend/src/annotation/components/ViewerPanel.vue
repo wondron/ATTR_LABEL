@@ -68,7 +68,7 @@ function onPreviewError(): void {
       <button type="button" class="button button--ghost" id="previousButton" title="上一张（Q）" aria-keyshortcuts="Q" :disabled="guards.previousDisabled" @click="workspace.moveRelative(-1)">
         <span aria-hidden="true">←</span> 上一张
       </button>
-      <button type="button" class="button button--danger button--compact" id="deleteImageButton" title="删除当前图像（D）" aria-keyshortcuts="D" :disabled="guards.deleteDisabled">删除当前图像</button>
+      <button type="button" class="button button--danger button--compact" id="deleteImageButton" title="删除当前图像（D）" aria-keyshortcuts="D" :disabled="guards.deleteDisabled" :aria-busy="editor.deleting ? 'true' : 'false'" @click="workspace.deleteCurrentImage">{{ editor.deleting ? '正在删除…' : '删除当前图像' }}</button>
       <button type="button" class="button button--ghost" id="nextButton" title="下一张（W）" aria-keyshortcuts="W" :disabled="guards.nextDisabled" @click="workspace.moveRelative(1)">
         下一张 <span aria-hidden="true">→</span>
       </button>

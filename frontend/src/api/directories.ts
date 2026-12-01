@@ -3,10 +3,17 @@ import type { DirectoryListing, SelectDirectoryRequest, SelectDirectoryResponse 
 
 const browseHeaders = { 'X-Requested-With': ANNOTATION_UI_HEADER }
 
-export function listDataDirectories(path?: string): Promise<DirectoryListing> {
+export function listDataDirectories(
+  path?: string,
+  generation?: number | null,
+): Promise<DirectoryListing> {
   const suffix =
     path != null && path !== '' ? `?path=${encodeURIComponent(path)}` : ''
-  return requestJson<DirectoryListing>(withGeneration(`/data-directories${suffix}`), {
+  const url =
+    generation === undefined
+      ? withGeneration(`/data-directories${suffix}`)
+      : withGeneration(`/data-directories${suffix}`, generation)
+  return requestJson<DirectoryListing>(url, {
     headers: browseHeaders,
   })
 }
