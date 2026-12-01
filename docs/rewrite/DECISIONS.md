@@ -14,3 +14,9 @@
 
 - 决定：M4 启动流程在 `loadImages` 之后调用 `startImageRealtimeSync`；预览加载失败并安排重试时调用 `scheduleSilentImageSync({ delay: 0 })`；`checkHealth`、列表或事件流发现代际不符时进入完整过期模式。`markDirectoryStale` 会停止实时同步、关闭已打开的目录对话框、写入“目录已切换 / 当前页面已过期，不会读取或保存到其他目录 / 数据目录已在其他页面切换”的界面文案，并仅在首次过期时弹出“当前页面已停止读写”提示（9000ms）。不改写本文件中的 M2 推迟记录。
 - 理由：任务要求按旧版 `legacy/static/app.js` 与 04 第 7、8 节补齐 M2 有意延后的行为；用户可见文案、时序和快捷键须与旧版一致。删除、筛查、统计、切文件夹和导出仍留到 M5。
+
+## 2026-12-01 / M7 / 拍摄计划入口同时引入 styles.css 与 shooting-plan.css
+
+- 决定：`frontend/src/shooting-plan/main.ts` 在 `shooting-plan.css` 之前引入 `styles.css`，并为 `document.body` 加上 `shooting-page`。
+- 理由：旧版 `legacy/static/shooting-plan.html` 同时加载 `styles.css` 和 `shooting-plan.css`。按钮、品牌、跳转链接、`.sr-only` 和 `:root` 设计变量都定义在 `styles.css`；只引入拍摄计划样式会丢失旧版外观。本里程碑要求可见文案、交互和外观与旧版一致，因此按旧页的加载方式补回共享样式，不新增运行时依赖。
+
