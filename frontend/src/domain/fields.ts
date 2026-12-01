@@ -1,7 +1,8 @@
+import type { ConfigResponse, FieldDefinition, FieldName } from '@/api/types'
+
 /**
- * M0 最小占位：先放入旧版 DEFAULT_OPTIONS（含「小炸篮」），
- * 供后续 Python 测试 B2 对照源码。完整领域逻辑（字段名、标签、
- * 读取配置失败时的兜底装配等）留到 M1。
+ * 旧版 DEFAULT_OPTIONS（含「小炸篮」）。配置读取失败或字段未提供 options 时使用。
+ * rack_level 保持旧顺序（「无」在末尾）；resolveFieldOptions 会把「无」移到多选列表首位。
  */
 export const DEFAULT_OPTIONS = Object.freeze({
   container_type: [
@@ -38,3 +39,231 @@ export const DEFAULT_OPTIONS = Object.freeze({
 })
 
 export type DefaultOptions = typeof DEFAULT_OPTIONS
+export type OptionField = keyof DefaultOptions
+export type FieldOptions = Record<OptionField, string[]>
+
+export const FIELD_NAMES = [
+  'food_name',
+  'recipe_name',
+  'food_count',
+  'quality',
+  'main_food_quality',
+  'water_quality',
+  'device_model',
+  'container_type',
+  'accessory_type',
+  'rack_level',
+  'food_size',
+] as const satisfies readonly FieldName[]
+
+export const FIELD_LABELS: Record<FieldName, string> = {
+  food_name: '食物名称',
+  recipe_name: '菜谱名称',
+  food_count: '食物数量',
+  quality: '总重量（g）',
+  main_food_quality: '主食材重量（g）',
+  water_quality: '含水质量（g）',
+  device_model: '设备型号',
+  container_type: '容器类型',
+  accessory_type: '附件类型',
+  rack_level: '层位',
+  food_size: '食物尺寸',
+}
+
+export const BUILTIN_DEFAULTS = {
+  food_name: '无',
+  recipe_name: '无',
+  food_count: null,
+  quality: null,
+  main_food_quality: null,
+  water_quality: null,
+  device_model: null,
+  container_type: ['无'],
+  accessory_type: ['无'],
+  rack_level: ['无'],
+  food_size: null,
+} as const
+
+export const FALLBACK_FIELD_DEFINITIONS: FieldDefinition[] = [
+  {
+    name: 'food_name',
+    label: FIELD_LABELS.food_name,
+    type: 'text',
+    json_type: 'string',
+    multiple: false,
+    default: '无',
+  },
+  {
+    name: 'recipe_name',
+    label: FIELD_LABELS.recipe_name,
+    type: 'text',
+    json_type: 'string',
+    multiple: false,
+    default: '无',
+  },
+  {
+    name: 'food_count',
+    label: FIELD_LABELS.food_count,
+    type: 'integer',
+    json_type: 'int | null',
+    multiple: false,
+    nullable: true,
+    default: null,
+  },
+  {
+    name: 'quality',
+    label: FIELD_LABELS.quality,
+    type: 'number',
+    json_type: 'float | null',
+    multiple: false,
+    nullable: true,
+    default: null,
+  },
+  {
+    name: 'main_food_quality',
+    label: FIELD_LABELS.main_food_quality,
+    type: 'number',
+    json_type: 'float | null',
+    multiple: false,
+    nullable: true,
+    default: null,
+  },
+  {
+    name: 'water_quality',
+    label: FIELD_LABELS.water_quality,
+    type: 'number',
+    json_type: 'float | null',
+    multiple: false,
+    nullable: true,
+    default: null,
+  },
+  {
+    name: 'device_model',
+    label: FIELD_LABELS.device_model,
+    type: 'select',
+    json_type: 'string | null',
+    multiple: false,
+    nullable: true,
+    default: null,
+    options: [...DEFAULT_OPTIONS.device_model],
+  },
+  {
+    name: 'container_type',
+    label: FIELD_LABELS.container_type,
+    type: 'select',
+    json_type: 'list[string]',
+    multiple: true,
+    default: ['无'],
+    options: [...DEFAULT_OPTIONS.container_type],
+  },
+  {
+    name: 'accessory_type',
+    label: FIELD_LABELS.accessory_type,
+    type: 'select',
+    json_type: 'list[string]',
+    multiple: true,
+    default: ['无'],
+    options: [...DEFAULT_OPTIONS.accessory_type],
+  },
+  {
+    name: 'rack_level',
+    label: FIELD_LABELS.rack_level,
+    type: 'select',
+    json_type: 'list[string]',
+    multiple: true,
+    default: ['无'],
+    options: [...DEFAULT_OPTIONS.rack_level],
+  },
+  {
+    name: 'food_size',
+    label: FIELD_LABELS.food_size,
+    type: 'integer',
+    json_type: 'int | null',
+    multiple: false,
+    nullable: true,
+    default: null,
+  },
+]
+
+export function cloneOptions(source: Record<OptionField, readonly string[]>): FieldOptions {
+  return {
+    container_type: [...source.container_type],
+    accessory_type: [...source.accessory_type],
+    rack_level: [...source.rack_level],
+    device_model: [...source.device_model],
+  }
+}
+
+export function normaliseOptionList(values: readonly unknown[] | undefined, includeNone: boolean): string[] {
+  const result: string[] = []
+  for (const value of values || []) {
+    const stringValue = String(value).trim()
+    if (stringValue && !result.includes(stringValue)) result.push(stringValue)
+  }
+  if (includeNone) {
+    const noneIndex = result.indexOf('无')
+    if (noneIndex >= 0) result.splice(noneIndex, 1)
+    result.unshift('无')
+  }
+  return result
+}
+
+type LooseConfig = ConfigResponse & {
+  enums?: unknown
+  options?: unknown
+  attributes?: unknown
+}
+
+function findOptionArray(config: ConfigResponse | null | undefined, field: OptionField, aliases: string[]): string[] {
+  const fieldConfig = Array.isArray(config?.fields)
+    ? config.fields.find((item) => item && item.name === field)
+    : undefined
+  if (fieldConfig && Array.isArray(fieldConfig.options) && fieldConfig.options.length) {
+    return fieldConfig.options
+  }
+
+  const loose = config as LooseConfig | null | undefined
+  const sources: unknown[] = [loose?.enums, loose?.options, loose?.attributes, config].filter(Boolean)
+
+  function readCandidate(source: unknown, name: string): string[] | undefined {
+    if (!source || typeof source !== 'object') return undefined
+    const candidate = (source as Record<string, unknown>)[name]
+    if (Array.isArray(candidate) && candidate.length) return candidate as string[]
+    if (candidate && typeof candidate === 'object' && Array.isArray((candidate as { options?: unknown }).options)) {
+      const options = (candidate as { options: unknown[] }).options
+      if (options.length) return options as string[]
+    }
+    return undefined
+  }
+
+  for (const source of sources) {
+    for (const name of [field, ...aliases]) {
+      const found = readCandidate(source, name)
+      if (found) return found
+    }
+  }
+  return [...DEFAULT_OPTIONS[field]]
+}
+
+export function resolveFieldOptions(config?: ConfigResponse | null): FieldOptions {
+  return {
+    container_type: normaliseOptionList(findOptionArray(config, 'container_type', ['container_types']), true),
+    accessory_type: normaliseOptionList(findOptionArray(config, 'accessory_type', ['accessory_types']), true),
+    rack_level: normaliseOptionList(findOptionArray(config, 'rack_level', ['rack_levels', 'rack_level']), true),
+    device_model: normaliseOptionList(findOptionArray(config, 'device_model', ['device_models']), false),
+  }
+}
+
+export function fieldLabelTitle(definition: Pick<FieldDefinition, 'name' | 'json_type' | 'default'>): string {
+  const details = [`JSON 字段 ${definition.name}`]
+  if (definition.json_type) details.push(`类型 ${definition.json_type}`)
+  if (Object.prototype.hasOwnProperty.call(definition, 'default')) {
+    details.push(`默认 ${JSON.stringify(definition.default)}`)
+  }
+  return details.join('，')
+}
+
+export function annotationVersionBadge(version: string | undefined): string {
+  const text = String(version || '1.7').trim() || '1.7'
+  return `JSON v${text}`
+}
