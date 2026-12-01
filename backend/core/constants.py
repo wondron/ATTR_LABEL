@@ -1,8 +1,16 @@
-"""应用常量与前端字段配置。"""
+"""应用常量与前端字段配置。型号、容器、附件类别和各字段默认值来自 config/labels.json。"""
 
 from __future__ import annotations
 
 from pathlib import Path
+
+from backend.core.label_config import (  # noqa: F401  内置取值随常量一并导出
+    ACCESSORY_OCCLUDED,
+    DEVICE_NONE,
+    DEVICE_UNKNOWN,
+    NONE_OPTION,
+    load_label_config,
+)
 
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -25,44 +33,16 @@ IMAGE_SUFFIXES = {
     ".webp",
 }
 
-# 当前容器类别；历史标签名称由解析器兼容转换。
-CONTAINER_TYPES = (
-    "无",
-    "玻璃容器",
-    "塑料容器",
-    "陶瓷容器",
-    "泡沫容器",
-    "金属容器",
-    "木质/竹制容器",
-    "纸质容器",
-    "珐琅锅",
-    "保鲜膜",
-    "铝箔纸",
-)
-
-ACCESSORY_TYPES = (
-    "无",
-    "玻璃蒸烤盘",
-    "脆烤盘",
-    "微波专用烤架",
-    "烤架",
-    "炸烤网架",
-    "烤盘",
-    "有孔蒸盘",
-    "无孔蒸盘",
-    "小炸篮",
-    "转轴烤叉",
-    "旋转烤串",
-    "炸烤盘",
-    "遮挡",
-)
-
-RACK_LEVELS = ("无", "0", "1", "2", "3", "4", "5")
-DEVICE_MODELS = ("C9277A", "CQ09-i9", "C87-i7Pro", "DB677")
-# 设备型号字段除具体型号外的两个取值；null 表示“未指定”（待核实），三者含义不同。
-DEVICE_UNKNOWN = "未知"  # 其他厂商的一体机
-DEVICE_NONE = "无"  # 不是一体机内部
-DEVICE_CHOICES = (*DEVICE_MODELS, DEVICE_UNKNOWN, DEVICE_NONE)
+# 标注选项：修改 config/labels.json 后重启服务生效。历史标签名称由解析器兼容转换。
+LABEL_CONFIG = load_label_config()
+CONTAINER_TYPES = LABEL_CONFIG.container_options  # “无”+ 配置中的容器类别
+ACCESSORY_TYPES = LABEL_CONFIG.accessory_options  # “无”+ 配置中的附件类别 +“遮挡”
+RACK_LEVELS = LABEL_CONFIG.rack_levels  # “无”+ 0..最大层数
+DEVICE_MODELS = LABEL_CONFIG.device_names
+# 型号字段除具体型号外还有“未知”（其他厂商的一体机）和“无”（不是一体机内部）；null 表示“未指定”（待核实）。
+DEVICE_CHOICES = LABEL_CONFIG.device_choices
+DEVICE_RACK_RULES = LABEL_CONFIG.rack_rules  # 型号 → (导轨层数, 能否直接放底板)
+_DEFAULTS = LABEL_CONFIG.defaults
 
 FIELD_DEFINITIONS = (
     {
@@ -71,7 +51,7 @@ FIELD_DEFINITIONS = (
         "type": "text",
         "json_type": "string",
         "multiple": False,
-        "default": "无",
+        "default": _DEFAULTS["food_name"],
     },
     {
         "name": "recipe_name",
@@ -79,7 +59,7 @@ FIELD_DEFINITIONS = (
         "type": "text",
         "json_type": "string",
         "multiple": False,
-        "default": "无",
+        "default": _DEFAULTS["recipe_name"],
     },
     {
         "name": "food_count",
@@ -88,7 +68,7 @@ FIELD_DEFINITIONS = (
         "json_type": "int | null",
         "multiple": False,
         "nullable": True,
-        "default": None,
+        "default": _DEFAULTS["food_count"],
     },
     {
         "name": "quality",
@@ -97,7 +77,7 @@ FIELD_DEFINITIONS = (
         "json_type": "float | null",
         "multiple": False,
         "nullable": True,
-        "default": None,
+        "default": _DEFAULTS["quality"],
     },
     {
         "name": "main_food_quality",
@@ -106,7 +86,7 @@ FIELD_DEFINITIONS = (
         "json_type": "float | null",
         "multiple": False,
         "nullable": True,
-        "default": None,
+        "default": _DEFAULTS["main_food_quality"],
     },
     {
         "name": "water_quality",
@@ -115,7 +95,7 @@ FIELD_DEFINITIONS = (
         "json_type": "float | null",
         "multiple": False,
         "nullable": True,
-        "default": None,
+        "default": _DEFAULTS["water_quality"],
     },
     {
         "name": "device_model",
@@ -124,7 +104,7 @@ FIELD_DEFINITIONS = (
         "json_type": "string | null",
         "multiple": False,
         "nullable": True,
-        "default": None,
+        "default": _DEFAULTS["device_model"],
         "options": list(DEVICE_CHOICES),
     },
     {
@@ -133,7 +113,7 @@ FIELD_DEFINITIONS = (
         "type": "select",
         "json_type": "list[string]",
         "multiple": True,
-        "default": ["无"],
+        "default": list(_DEFAULTS["container_type"]),
         "options": list(CONTAINER_TYPES),
     },
     {
@@ -142,7 +122,7 @@ FIELD_DEFINITIONS = (
         "type": "select",
         "json_type": "list[string]",
         "multiple": True,
-        "default": ["无"],
+        "default": list(_DEFAULTS["accessory_type"]),
         "options": list(ACCESSORY_TYPES),
     },
     {
@@ -151,7 +131,7 @@ FIELD_DEFINITIONS = (
         "type": "select",
         "json_type": "list[string]",
         "multiple": True,
-        "default": ["无"],
+        "default": list(_DEFAULTS["rack_level"]),
         "options": list(RACK_LEVELS),
     },
     {
@@ -161,6 +141,6 @@ FIELD_DEFINITIONS = (
         "json_type": "int | null",
         "multiple": False,
         "nullable": True,
-        "default": None,
+        "default": _DEFAULTS["food_size"],
     },
 )

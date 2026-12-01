@@ -2,6 +2,7 @@ import type { ConfigResponse, FieldDefinition, FieldName } from '@/api/types'
 
 /**
  * 旧版 DEFAULT_OPTIONS（含「小炸篮」）。配置读取失败或字段未提供 options 时使用。
+ * 实际选项由后端读取 config/labels.json 后经 /api/v1/config 下发；新增型号或类别时不必修改这里。
  * rack_level 保持旧顺序（「无」在末尾）；resolveFieldOptions 会把「无」移到多选列表首位。
  */
 export const DEFAULT_OPTIONS = Object.freeze({

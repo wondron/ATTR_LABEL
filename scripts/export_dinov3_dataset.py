@@ -45,7 +45,7 @@ if str(PACKAGE_ROOT) not in sys.path:
 from PIL import Image
 from pydantic import ValidationError
 
-from backend.core.constants import DEVICE_NONE, DEVICE_UNKNOWN, IMAGE_SUFFIXES
+from backend.core.constants import DEVICE_NONE, DEVICE_RACK_RULES, DEVICE_UNKNOWN, IMAGE_SUFFIXES
 from backend.schemas.annotations import AnnotationValues
 
 
@@ -55,14 +55,9 @@ EXTERNAL_DEVICE = DEVICE_UNKNOWN  # dinov3_machine 把“未知”识别为外�
 SPLITS = ("train", "val", "test")
 # dinov3_machine 训练时读取的图片格式；其余格式（如 GIF）OpenCV 不一定能解码。
 TRAINABLE_SUFFIXES = frozenset({".jpg", ".jpeg", ".png", ".bmp", ".webp"})
-# 型号 → (导轨层数, 能否直接放底板)。与《标注规范》第四节及 dinov3_machine 的 device_profile.json 一致；
-# 可用 --device-profile 改为读取 dinov3_machine 的配置表。
-DEFAULT_RACK_RULES: dict[str, tuple[int, bool]] = {
-    "C9277A": (5, True),
-    "C87-i7Pro": (5, True),
-    "CQ09-i9": (3, True),
-    "DB677": (2, False),
-}
+# 型号 → (导轨层数, 能否直接放底板)，来自标注台的 config/labels.json，应与 dinov3_machine 的
+# device_profile.json 一致；可用 --device-profile 改为直接读取 dinov3_machine 的配置表。
+DEFAULT_RACK_RULES: dict[str, tuple[int, bool]] = dict(DEVICE_RACK_RULES)
 SKIP_REASONS = {
     "unlabeled": "未标注（没有同名 JSON）",
     "invalid_annotation": "标注无法通过标注台校验",
