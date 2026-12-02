@@ -15,6 +15,14 @@ export function folderNameFromPath(path: string, fallback = '已标注数据'): 
   return String(path || '').replace(/\\/g, '/').split('/').filter(Boolean).pop() || fallback
 }
 
+/**
+ * 服务器上的绝对路径：Linux 的 /data，Windows 的 D:\data、D:/data 或 \\主机\共享。
+ * 浏览器不知道服务器的系统，这里只挡住明显不是绝对路径的输入，最终由后端按所在系统校验。
+ */
+export function isAbsoluteServerPath(path: string): boolean {
+  return /^(?:\/|\\\\|[A-Za-z]:[\\/])/.test(path)
+}
+
 function decodeFilename(value: string): string {
   const trimmed = value.trim().replace(/^"(.*)"$/, '$1').replace(/^'(.*)'$/, '$1')
   try {

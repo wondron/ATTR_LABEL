@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -471,6 +472,54 @@ class LinuxDirectoryBrowserTests(unittest.TestCase):
                     nested_payload["directories"],
                     [{"name": leaf.name, "path": leaf.as_posix()}],
                 )
+
+    def test_native_separators_and_paths_of_the_other_platform(self) -> None:
+        """本机写法（Windows 为反斜杠）可用，另一系统的绝对路径按非绝对路径拒绝。"""
+        foreign = "/data/label" if os.name == "nt" else r"D:\label"
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            target = root / "鸡全翅"
+            target.mkdir()
+            with TestClient(create_app(root, allowed_data_roots=(root,))) as client:
+                browsed = browse_directories(client, path=str(target))
+                self.assertEqual(browsed.status_code, 200, browsed.text)
+                self.assertEqual(browsed.json()["current_path"], target.as_posix())
+
+                for response in (
+                    browse_directories(client, path=foreign),
+                    switch_directory(client, foreign),
+                ):
+                    self.assertEqual(response.status_code, 400, response.text)
+                    self.assertEqual(
+                        response.json()["detail"]["code"], "absolute_path_required"
+                    )
+                    # 提示不能把刚被拒绝的写法当作示例。
+                    self.assertNotIn(foreign, response.json()["detail"]["message"])
+
+                switched = switch_directory(client, str(target))
+                self.assertEqual(switched.status_code, 200, switched.text)
+                self.assertEqual(switched.json()["data_dir"], target.as_posix())
+
+    @unittest.skipUnless(os.name == "nt", "仅 Windows 有盘符")
+    def test_windows_drive_root_can_be_browsed(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            current = Path(temporary).resolve()
+            drive = Path(current.anchor)
+            with TestClient(
+                create_app(current, allowed_data_roots=(drive,))
+            ) as client:
+                roots = browse_directories(client).json()
+                self.assertEqual(
+                    roots["directories"],
+                    [{"name": drive.as_posix(), "path": drive.as_posix()}],
+                )
+                listing = browse_directories(client, path=str(drive))
+                self.assertEqual(listing.status_code, 200, listing.text)
+                self.assertEqual(listing.json()["current_path"], drive.as_posix())
+                self.assertIsNone(listing.json()["parent_path"])
+                nested = browse_directories(client, path=current).json()
+                self.assertEqual(nested["breadcrumbs"][0]["path"], drive.as_posix())
+                self.assertEqual(nested["breadcrumbs"][-1]["path"], current.as_posix())
 
     def test_browse_rejects_unauthorised_stale_and_unsafe_paths(self) -> None:
         with (

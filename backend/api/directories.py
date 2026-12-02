@@ -20,6 +20,9 @@ from backend.schemas.directories import SelectDataDirectoryRequest
 
 router = APIRouter()
 
+# 提示里只给服务所在系统的写法。
+_PATH_EXAMPLE = r"D:\label" if os.name == "nt" else "/data/label"
+
 def _resolve_allowed_data_roots(values: list[str | Path]) -> tuple[Path, ...]:
     roots: list[Path] = []
     for raw_value in values:
@@ -107,7 +110,7 @@ def _open_browse_directory(
             status_code=400,
             detail={
                 "code": "absolute_path_required",
-                "message": "请选择 Linux 服务器上的绝对目录路径（以 / 开头）。",
+                "message": f"请选择服务器上的绝对目录路径，例如 {_PATH_EXAMPLE}。",
             },
         )
 
@@ -350,7 +353,7 @@ async def select_data_directory(
                 status_code=400,
                 detail={
                     "code": "absolute_path_required",
-                    "message": "请输入 Linux 服务器上的绝对目录路径（以 / 开头）。",
+                    "message": f"请输入服务器上的绝对目录路径，例如 {_PATH_EXAMPLE}。",
                 },
             )
 

@@ -4,6 +4,7 @@ import {
   formatBytes,
   formatPercentage,
   formatRootLabel,
+  isAbsoluteServerPath,
   parseContentDisposition,
 } from '@/domain/format'
 
@@ -22,6 +23,16 @@ describe('formatRootLabel', () => {
       title: '/data/photos',
     })
     expect(formatRootLabel('/')).toEqual({ text: '/', title: '/' })
+  })
+})
+
+describe('isAbsoluteServerPath', () => {
+  it.each(['/', '/data/label', 'D:\\', 'D:\\鸡全翅', 'd:/label', '\\\\nas\\label', '//nas/label'])('接受 %s', (path) => {
+    expect(isAbsoluteServerPath(path)).toBe(true)
+  })
+
+  it.each(['', 'label', './label', '..\\label', 'D:', 'D:label', '\\label', 'http://x/y'])('拒绝 %s', (path) => {
+    expect(isAbsoluteServerPath(path)).toBe(false)
   })
 })
 

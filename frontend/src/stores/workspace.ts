@@ -25,7 +25,7 @@ import {
   type FilterMode,
 } from '@/domain/filters'
 import { fileNameFromImageId, saveBlob } from '@/domain/blob'
-import { folderNameFromPath, formatBytes, formatPercentage, parseContentDisposition } from '@/domain/format'
+import { folderNameFromPath, formatBytes, formatPercentage, isAbsoluteServerPath, parseContentDisposition } from '@/domain/format'
 import { imageKey, mergeImageItems } from '@/domain/images'
 import {
   scheduleSilentImageSync,
@@ -74,6 +74,8 @@ function errorDetail(error: ApiError): Record<string, unknown> | null {
   }
   return null
 }
+
+const ABSOLUTE_PATH_HINT = '请输入服务器上的绝对路径，例如 /data/label 或 D:\\label。'
 
 export const useWorkspaceStore = defineStore('workspace', () => {
   const session = useSessionStore()
@@ -866,15 +868,14 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     if (typeof item === 'string') {
       const path = item.trim()
       if (!path) return null
-      return { name: path === '/' ? '/' : (path.split('/').filter(Boolean).pop() || path), path }
+      return { name: folderNameFromPath(path, path), path }
     }
     if (!item || typeof item !== 'object') return null
     const record = item as Record<string, unknown>
     const path = String(record.path || record.full_path || record.data_dir || '').trim()
     if (!path) return null
     const name = String(record.name || record.label || '').trim()
-      || (path === '/' ? '/' : path.split('/').filter(Boolean).pop())
-      || path
+      || folderNameFromPath(path, path)
     return { name, path }
   }
 
@@ -901,8 +902,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     const directoryBrowser = useDirectoryBrowserStore()
     if (directoryBrowser.switchingFolder || directoryBrowser.browsingFolder) return
     const requestedPath = path == null ? '' : String(path).trim()
-    if (requestedPath && !requestedPath.startsWith('/')) {
-      directoryBrowser.errorText = '请输入以 / 开头的 Linux 服务器绝对路径。'
+    if (requestedPath && !isAbsoluteServerPath(requestedPath)) {
+      directoryBrowser.errorText = ABSOLUTE_PATH_HINT
       return
     }
     const sequence = (directoryBrowser.browseSequence += 1)
@@ -951,8 +952,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   function browseEnteredDataDirectory(): void {
     const directoryBrowser = useDirectoryBrowserStore()
     const requestedPath = directoryBrowser.pathInput.trim()
-    if (!requestedPath || !requestedPath.startsWith('/')) {
-      directoryBrowser.errorText = '请输入以 / 开头的 Linux 服务器绝对路径。'
+    if (!isAbsoluteServerPath(requestedPath)) {
+      directoryBrowser.errorText = ABSOLUTE_PATH_HINT
       document.getElementById('dataDirectoryPathInput')?.focus()
       return
     }
@@ -1075,8 +1076,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       document.getElementById('dataDirectoryPathInput')?.focus()
       return
     }
-    if (!requestedPath.startsWith('/')) {
-      directoryBrowser.errorText = '目录必须是以 / 开头的 Linux 绝对路径。'
+    if (!isAbsoluteServerPath(requestedPath)) {
+      directoryBrowser.errorText = ABSOLUTE_PATH_HINT
       document.getElementById('dataDirectoryPathInput')?.focus()
       return
     }

@@ -44,6 +44,7 @@ test('root label keeps the final three path components and directory browsing us
   for (const [root, expected] of [
     ['/mnt/archive/project/session/photos', '…/project/session/photos'],
     ['F:\\archive\\project\\session\\photos', '…\\project\\session\\photos'],
+    ['D:/鸡全翅', 'D:/鸡全翅'],
     ['/data/photos', '/data/photos'],
     ['/', '/'],
   ] as const) {
@@ -51,7 +52,6 @@ test('root label keeps the final three path components and directory browsing us
     app = await createApp([], { image_root: root, data_dir: undefined })
     expect(app.get('rootPath').textContent).toBe(expected)
     expect(app.get('rootPath').title).toBe(root)
-    if (!root.startsWith('/')) continue
     app.server.handler = (request) => (request.path.endsWith('/data-directories')
       ? jsonResponse({ directory_generation: 0, current_path: root, directories: [] })
       : undefined)
@@ -102,6 +102,50 @@ test('switching folders clears a selected image and waits for another click befo
   await app.select('新目录.jpg')
   expect(app.selected()).toBe('新目录.jpg')
   expect(lastRequest(app, (request) => request.path.endsWith('/annotation'))?.params.get('directory_generation')).toBe('1')
+})
+
+test('Windows 路径可以输入、进入和切换；不是绝对路径时不发请求', async () => {
+  app = await createApp([], { image_root: 'D:/label', data_dir: 'D:/label' })
+  let selectedPath = ''
+  app.server.handler = (request) => {
+    if (request.path.endsWith('/data-directories')) {
+      return jsonResponse({
+        directory_generation: 0,
+        mode: 'directory',
+        current_path: 'D:/label/鸡全翅',
+        directories: [{ path: 'D:\\label\\鸡全翅\\第一批' }],
+      })
+    }
+    if (request.path.endsWith('/data-directory/select')) {
+      selectedPath = JSON.parse(String(request.options.body)).path
+      return jsonResponse({ directory_generation: 1, data_dir: 'D:/label/鸡全翅', changed: true })
+    }
+    return undefined
+  }
+  app.get('chooseDataDirButton').click()
+  await settle()
+  const browsed = () => app.requests.filter((request) => request.path.endsWith('/data-directories'))
+  const input = app.get('dataDirectoryPathInput') as HTMLInputElement
+  const go = async (value: string) => {
+    input.value = value
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    app.get('dataDirectoryGoButton').click()
+    await settle()
+  }
+
+  const before = browsed().length
+  await go('D:label')
+  expect(browsed().length).toBe(before)
+  expect(app.get('dataDirectoryError').textContent).toBe('请输入服务器上的绝对路径，例如 /data/label 或 D:\\label。')
+
+  await go('D:\\label\\鸡全翅')
+  expect(browsed().at(-1)?.params.get('path')).toBe('D:\\label\\鸡全翅')
+  expect(app.get('dataDirectoryError').textContent).toBe('')
+  expect(app.get('dataDirectoryList').querySelector('strong')?.textContent).toBe('第一批')
+
+  app.get('dataDirectoryForm').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+  await settle()
+  expect(selectedPath).toBe('D:/label/鸡全翅')
 })
 
 test('applying filters before the first click leaves matching images unloaded', async () => {

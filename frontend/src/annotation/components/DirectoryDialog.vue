@@ -49,12 +49,12 @@ function isCurrentBreadcrumb(index: number): boolean {
     <form class="directory-dialog-card" id="dataDirectoryForm" @submit="workspace.chooseDataDirectory">
       <div class="directory-dialog-heading">
         <div>
-          <span class="eyebrow">Linux 服务器目录</span>
+          <span class="eyebrow">服务器目录</span>
           <h2 id="dataDirectoryDialogTitle">选择标注文件夹</h2>
         </div>
         <button type="button" class="directory-dialog-close" id="cancelDataDirectoryIcon" aria-label="关闭" :disabled="directoryBrowser.busy" @click="workspace.closeDataDirectoryDialog()"><AppIcon name="close" :size="18" /></button>
       </div>
-      <p id="dataDirectoryDialogHelp">这里浏览的是运行标注服务的 Linux 服务器。单击文件夹可选择，双击或按 Enter 可进入。</p>
+      <p id="dataDirectoryDialogHelp">这里浏览的是运行标注服务的服务器。单击文件夹可选择，双击或按 Enter 可进入。</p>
 
       <div class="directory-browser-toolbar">
         <button type="button" class="button button--subtle button--compact directory-browser-tool" id="dataDirectoryUpButton" title="返回上一级目录" aria-label="返回上一级目录" :disabled="directoryBrowser.upDisabled" @click="workspace.browseDataDirectories(directoryBrowser.browseParentPath)">
@@ -98,7 +98,7 @@ function isCurrentBreadcrumb(index: number): boolean {
           type="text"
           autocomplete="off"
           spellcheck="false"
-          placeholder="/data/label-task"
+          placeholder="/data/label-task 或 D:\label-task"
           aria-describedby="dataDirectoryAddressHelp dataDirectoryError"
           :value="directoryBrowser.pathInput"
           :disabled="directoryBrowser.busy"
@@ -107,7 +107,7 @@ function isCurrentBreadcrumb(index: number): boolean {
         >
         <button type="button" class="button button--secondary button--compact" id="dataDirectoryGoButton" :disabled="directoryBrowser.busy" @click="workspace.browseEnteredDataDirectory()">转到</button>
       </div>
-      <small class="sr-only" id="dataDirectoryAddressHelp">输入 Linux 服务器绝对路径后按 Enter 或点击转到</small>
+      <small class="sr-only" id="dataDirectoryAddressHelp">输入服务器绝对路径后按 Enter 或点击转到</small>
 
       <div class="directory-browser" id="dataDirectoryBrowser" :aria-busy="directoryBrowser.browsingFolder ? 'true' : 'false'">
         <div class="directory-browser-state" id="dataDirectoryLoading" role="status" :hidden="!directoryBrowser.browsingFolder">

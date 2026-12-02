@@ -65,7 +65,7 @@ const directoryBrowser = useDirectoryBrowserStore()
         id="chooseDataDirButton"
         aria-describedby="rootPath folderSwitchStatus"
         :aria-busy="directoryBrowser.switchingFolder ? 'true' : 'false'"
-        title="浏览 Linux 服务器上的标注数据目录"
+        title="浏览服务器上的标注数据目录"
         :disabled="guards.chooseDataDirDisabled"
         @click="workspace.openDataDirectoryDialog"
       >
