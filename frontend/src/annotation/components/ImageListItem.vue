@@ -29,9 +29,11 @@ const selected = computed(() => Boolean(editor.currentImage && imageKey(editor.c
 const checked = computed(() => selection.isSelected(key.value))
 
 function onCheckClick(event: MouseEvent): void {
-  event.preventDefault()
+  // 不能 preventDefault：浏览器会在被取消的 click 结束后把勾选恢复原状，复选框就看不到选中。
   event.stopPropagation()
   workspace.toggleSelectedImage(key.value, event.shiftKey)
+  // 以选择状态为准（例如被拒绝切换时恢复原状）
+  ;(event.currentTarget as HTMLInputElement).checked = selection.isSelected(key.value)
 }
 </script>
 
@@ -89,31 +91,40 @@ function onCheckClick(event: MouseEvent): void {
   display: flex;
   align-items: center;
   width: 100%;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
+  transition: background-color 120ms ease;
 }
 
 .image-item-wrap .image-item {
   flex: 1 1 auto;
   min-width: 0;
+  padding-left: 6px;
 }
 
+/* 整个左侧区域都可点，比单独的小复选框好点中 */
 .image-item-check {
   display: flex;
-  flex: 0 0 16px;
+  flex: 0 0 30px;
+  align-self: stretch;
   align-items: center;
   justify-content: center;
-  width: 16px;
+  width: 30px;
   margin: 0;
+  cursor: pointer;
 }
 
 .image-item-check input {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   margin: 0;
   accent-color: var(--primary);
 }
 
 .image-item-wrap--checked {
   background: var(--primary-soft);
+}
+
+.image-item-wrap--checked .image-item:not([aria-selected="true"]):hover {
+  background: transparent;
 }
 </style>

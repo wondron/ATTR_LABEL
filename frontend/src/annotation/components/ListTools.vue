@@ -123,18 +123,35 @@ const filterHover = computed(() => annotationFilterHoverText(
 </template>
 
 <style scoped>
+/* 多选工具条：已选数量单独一行，下面是 全选 / 清空 / 下载所选 */
 .selection-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
   gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--primary-line);
+  border-radius: var(--radius-sm);
+  background: var(--primary-soft);
 }
 
 #selectionSummary {
-  flex: 1 1 auto;
+  grid-column: 1 / -1;
   min-width: 0;
-  font-size: 12px;
-  color: var(--ink-soft);
+  color: var(--primary-dark);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+#downloadSelectedButton:not(:disabled) {
+  border-color: var(--primary);
+  color: #fff;
+  background: var(--primary);
+}
+
+#downloadSelectedButton:not(:disabled):hover {
+  border-color: var(--primary-dark);
+  background: var(--primary-dark);
 }
 
 #selectionSummary.selection-summary--over {

@@ -29,7 +29,14 @@ function checkboxFor(id: string): HTMLInputElement {
 }
 
 function clickCheckbox(id: string, shift = false): void {
-  checkboxFor(id).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: shift }))
+  const box = checkboxFor(id)
+  const before = box.checked
+  const event = new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: shift })
+  box.dispatchEvent(event)
+  // 模拟浏览器：click 被取消时，派发结束（Vue 已更新之后）把勾选状态恢复为点击前的值；happy-dom 不做这一步。
+  queueMicrotask(() => {
+    if (event.defaultPrevented) box.checked = before
+  })
 }
 
 async function enableMultiSelect(mounted: MountedApp): Promise<void> {
