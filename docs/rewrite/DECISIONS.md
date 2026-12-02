@@ -50,3 +50,8 @@
 - 决定：层位的筛选方式在“不限 / 默认值 / 包含任一所选值”之外，增加“多层（勾选两层及以上）”“单层（只勾一层）”，不需要勾选具体层号。按已保存值中去掉“无”后不同层号的个数判断；未标注图像按默认值 `["无"]` 处理，两种都不匹配；异常 JSON 仍不参与属性匹配。条件只在前端匹配，后端不变：属性统计接收的是筛选后的图片 id。
 - 理由：多层摆放时标注勾选实际各层，训练只使用最上层，需要集中复核这批图片。“包含任一所选值”只能按层号查找，找不出“勾了两层及以上”的图片。
 
+
+## 2026-12-02 / 收尾 / 前后端分开启动：后端用 nohup，前端用 PM2
+
+- 决定：删除同时启动前后端的 `frontend/scripts/dev.mjs`。后端由 `scripts/backend.sh start|stop|restart|status` 用 nohup 在后台运行 `python -m backend`，日志和 PID 写入 `logs/`（不进 git）；前端由 PM2 按 `frontend/ecosystem.config.cjs` 直接运行 Vite，`npm run dev` 改为纯 Vite。`/api` 代理目标改由 `frontend/scripts/api-target.ts` 从同一份 YAML 推导，新增可选项 `LABEL_API_TARGET`；Vite 端口由新增的 `LABEL_WEB_PORT` 设置，默认 5173，被占用时报错退出，不自动换端口。Windows 上后端脚本改用 `pythonw.exe`，并记录系统进程号。PM2 全局安装，不加入 `package.json`。后端代码、接口和可选的静态构建不变；依赖 `dev.mjs` 的 Python 测试改为测试 `backend.sh`，代理目标的用例移到 Vitest。
+- 理由：用户要求前后端分开启动和管理。原来一条命令同时管理两个进程，任何一个退出都会带走另一个，关闭终端后两个都停。PM2 的守护进程由所有项目共用，装进 `node_modules` 会在 `npm ci` 时被替换，Windows 上还会占用文件。不自动换端口是因为后台运行时看不到 Vite 换了端口；5173 是 Vite 的默认端口，容易与其他服务冲突，所以可配置。Windows 上实测：用 nohup 运行 `python.exe` 时，关闭 VS Code 终端后后端会退出；Git Bash 的 PID 在终端关闭后也会失效，因此需要 `pythonw.exe` 和系统进程号。

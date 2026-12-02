@@ -1,4 +1,4 @@
-"""与 dev.mjs / build_frontend.sh 语义一致的扁平 YAML 配置加载。"""
+"""与 build_frontend.sh 语义一致的扁平 YAML 配置加载。"""
 
 from __future__ import annotations
 

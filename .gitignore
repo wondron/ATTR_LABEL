@@ -7,5 +7,6 @@ annotation.pid
 config/config.yaml
 .nfs*
 backend/static/
+logs/
 frontend/node_modules/
 sample-data/

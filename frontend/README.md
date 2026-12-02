@@ -29,15 +29,26 @@ See [Vite Configuration Reference](https://vite.dev/config/).
 npm install
 ```
 
-### Compile and Hot-Reload for Development
+### Run in the Background with PM2
 
-Run this from the `frontend/` directory (from the repository root: `cd frontend && npm run dev`).
+Run these from the `frontend/` directory. PM2 is installed globally (`npm install -g pm2`).
+
+```sh
+pm2 start ecosystem.config.cjs
+pm2 logs attr-label-frontend
+pm2 restart attr-label-frontend
+pm2 stop attr-label-frontend
+```
+
+Source changes are hot-reloaded; restart only after changing `vite.config.ts`, the frontend port or the backend address.
+
+### Run in the Foreground
 
 ```sh
 npm run dev
 ```
 
-This single command starts both the Vite dev server on `http://127.0.0.1:5173` and the FastAPI backend (`python -m backend`, default `127.0.0.1:8577`). Open port 5173 in the browser to annotate; `/api` requests are proxied to the backend address and port that `dev.mjs` starts it on (`LABEL_HOST` / `LABEL_PORT`). It reads `config/config.yaml` (copy the template `config/config.example.yaml` and do not commit the local file) for the data directory (`LABEL_DATA_DIR`, default `10-temp_label`), port, and Python settings. Python defaults to the current environment (`python` on Windows, `python3` elsewhere); `PYTHON_BIN` is an optional override. You do not need to set `CONDA_*` to start. A non-empty `ENV_FILE` must point to a readable YAML file and is used instead of `config/config.yaml`; if neither is present, code defaults apply. The example file is a template only and is not read at runtime. You can also pass a data directory after `--`, for example `npm run dev -- sample-data` or an absolute path; like `LABEL_DATA_DIR`, a relative path is resolved from the repository root, not from `frontend/`.
+Both ways start only the Vite dev server on `http://127.0.0.1:5173`. Change the port with `LABEL_WEB_PORT` in `config/config.yaml`; if the port is taken, Vite exits with an error. Start the FastAPI backend separately from the repository root with `scripts/backend.sh start`. `/api` requests are proxied to the backend address in `config/config.yaml` (`LABEL_HOST` / `LABEL_PORT`, default `127.0.0.1:8577`), or to `LABEL_API_TARGET` if set. A non-empty `ENV_FILE` is used instead of `config/config.yaml`, and non-empty environment variables take precedence over the file. See the repository README for all settings.
 
 ### Type-Check, Compile and Minify for Production
 

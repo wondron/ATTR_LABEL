@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import stat
@@ -11,7 +12,6 @@ from pathlib import Path
 
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
-NODE = shutil.which("node")
 GIT_BASH = Path(r"D:\99-tools\Git\bin\bash.exe")
 if GIT_BASH.is_file():
     BASH = str(GIT_BASH)
@@ -23,318 +23,161 @@ def _quote_yaml(value: Path) -> str:
     return '"' + str(value).replace("\\", "/") + '"'
 
 
-@unittest.skipIf(NODE is None, "需要 Node.js")
-class DevStartupConfigTests(unittest.TestCase):
-    def test_dev_script_resolves_conda_and_shuts_down_without_nohup(self) -> None:
-        dev_script = (PACKAGE_ROOT / "frontend" / "scripts" / "dev.mjs").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("process.env.ENV_FILE", dev_script)
-        self.assertIn("process.env.PYTHON_BIN", dev_script)
-        self.assertIn("process.env.CONDA_ENV_NAME", dev_script)
-        self.assertIn("process.env.CONDA_BASE_DIR", dev_script)
-        self.assertIn("path.join(baseDir, 'envs', condaEnv, 'python.exe')", dev_script)
-        self.assertIn("path.join(baseDir, 'envs', condaEnv, 'bin', 'python')", dev_script)
-        self.assertIn("process.env.LABEL_HOST || '127.0.0.1'", dev_script)
-        self.assertIn("process.env.LABEL_PORT || '8577'", dev_script)
-        self.assertIn("'-m'", dev_script)
-        self.assertIn("'backend'", dev_script)
-        self.assertIn("'--data-dir'", dev_script)
-        self.assertIn("'--host'", dev_script)
-        self.assertIn("'--port'", dev_script)
-        self.assertIn("'--no-browser'", dev_script)
-        self.assertIn("vite", dev_script)
-        self.assertIn("'SIGINT'", dev_script)
-        self.assertIn("'SIGTERM'", dev_script)
-        self.assertIn("'SIGHUP'", dev_script)
-        self.assertIn("taskkill", dev_script)
-        self.assertIn("config.yaml", dev_script)
-        self.assertNotIn("nohup", dev_script)
-        self.assertNotIn("annotation.pid", dev_script)
-        self.assertNotIn("annotation.log", dev_script)
+FAKE_BACKEND = """\
+import json
+import os
+import sys
+import time
+from pathlib import Path
 
-    def _prepare_dev_tree(self, root: Path) -> tuple[Path, Path, Path]:
-        configured_data = root / "默认 数据"
-        selected_data = root / "本次 数据"
-        allowed_root = root / "允许 根目录"
-        for directory in (configured_data, selected_data, allowed_root):
-            directory.mkdir()
+capture = Path(os.environ["CAPTURE_DIR"])
+capture.joinpath("run.json").write_text(
+    json.dumps({"args": sys.argv[1:], "python": sys.executable, "cwd": os.getcwd()}),
+    encoding="utf-8",
+)
+if os.environ.get("FAKE_BACKEND_FAILS"):
+    print("端口被占用", flush=True)
+    raise SystemExit(1)
+print(f"INFO:     Started server process [{os.getpid()}]", flush=True)
+print("INFO:     Uvicorn running on http://127.0.0.1:9001 (Press CTRL+C to quit)", flush=True)
+time.sleep(60)
+"""
 
-        frontend_dir = root / "frontend"
-        scripts_dir = frontend_dir / "scripts"
-        vite_bin = frontend_dir / "node_modules" / "vite" / "bin" / "vite.js"
-        scripts_dir.mkdir(parents=True)
-        vite_bin.parent.mkdir(parents=True)
-        shutil.copy2(
-            PACKAGE_ROOT / "frontend" / "scripts" / "dev.mjs",
-            scripts_dir / "dev.mjs",
-        )
-        backend_pkg = root / "backend"
-        backend_pkg.mkdir()
-        (backend_pkg / "__init__.py").write_text("", encoding="utf-8", newline="\n")
-        (backend_pkg / "__main__.py").write_text(
-            "import os\n"
-            "import sys\n"
-            "from pathlib import Path\n"
-            "target = Path(os.environ['CAPTURE_DIR'])\n"
-            "target.joinpath('args').write_bytes("
-            "b'\\0'.join(item.encode() for item in sys.argv))\n"
-            "target.joinpath('roots').write_text(\n"
-            "    os.environ.get('LABEL_ALLOWED_DATA_ROOTS', ''),\n"
-            "    encoding='utf-8',\n"
-            ")\n"
-            "target.joinpath('python').write_text(sys.executable, encoding='utf-8')\n",
-            encoding="utf-8",
-            newline="\n",
-        )
-        vite_bin.write_text(
-            "setInterval(() => {}, 1000);\n",
-            encoding="utf-8",
-            newline="\n",
-        )
-        (root / "capture").mkdir()
-        return configured_data, selected_data, allowed_root
 
-    def _dev_env(self, root: Path, **updates: str) -> dict[str, str]:
-        environment = os.environ.copy()
-        for key in (
-            "LABEL_DATA_DIR",
-            "LABEL_ALLOWED_DATA_ROOTS",
-            "LABEL_HOST",
-            "LABEL_PORT",
-            "CONDA_ENV_NAME",
-            "CONDA_BASE_DIR",
-            "PYTHON_BIN",
-            "ENV_FILE",
-        ):
-            environment.pop(key, None)
-        environment["CAPTURE_DIR"] = str(root / "capture")
-        environment.update(updates)
-        return environment
+@unittest.skipIf(BASH is None, "需要 Bash")
+class BackendScriptTests(unittest.TestCase):
+    """scripts/backend.sh：用假的 backend 包代替真实服务。"""
 
-    def _run_dev(self, root: Path, environment: dict[str, str], *args: str) -> subprocess.CompletedProcess:
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory(
+            prefix="label-backend-", ignore_cleanup_errors=True
+        )
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+        for name in ("scripts", "backend", "config", "capture", "本次 数据"):
+            (self.root / name).mkdir()
+        shutil.copy2(PACKAGE_ROOT / "scripts" / "backend.sh", self.root / "scripts" / "backend.sh")
+        (self.root / "backend" / "__init__.py").write_text("", encoding="utf-8")
+        (self.root / "backend" / "__main__.py").write_text(
+            FAKE_BACKEND, encoding="utf-8", newline="\n"
+        )
+        self.environment = os.environ.copy()
+        for key in ("CONDA_ENV_NAME", "CONDA_BASE_DIR", "PYTHON_BIN", "ENV_FILE"):
+            self.environment.pop(key, None)
+        self.environment["CAPTURE_DIR"] = str(self.root / "capture")
+        self.environment["PATH"] = (
+            str(Path(sys.executable).parent) + os.pathsep + self.environment.get("PATH", "")
+        )
+        self.addCleanup(self.run_script, "stop")
+
+    def run_script(self, *args: str, **updates: str) -> subprocess.CompletedProcess:
         return subprocess.run(
-            [NODE, str(root / "frontend" / "scripts" / "dev.mjs"), *args],
-            cwd=str(root / "frontend"),
-            env=environment,
+            [BASH, str(self.root / "scripts" / "backend.sh").replace("\\", "/"), *args],
+            # 从别的目录调用，确认脚本不依赖当前目录。
+            cwd=tempfile.gettempdir(),
+            env={**self.environment, **updates},
             capture_output=True,
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=15,
+            timeout=60,
             check=False,
         )
 
-    def test_dev_script_uses_yaml_and_exports_allowed_roots(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="label-dev-config-") as temporary:
-            root = Path(temporary)
-            configured_data, selected_data, allowed_root = self._prepare_dev_tree(root)
-            config_file = root / "custom.yaml"
-            config_file.write_text(
-                "\n".join(
-                    (
-                        f"LABEL_DATA_DIR: {_quote_yaml(configured_data)}",
-                        f"LABEL_ALLOWED_DATA_ROOTS: {_quote_yaml(allowed_root)}",
-                        "LABEL_HOST: 127.0.0.1",
-                        "LABEL_PORT: 9001",
-                        "",
-                    )
-                ),
-                encoding="utf-8",
-                newline="\n",
-            )
-            environment = self._dev_env(
-                root,
-                ENV_FILE=str(config_file),
-                PYTHON_BIN=sys.executable,
-            )
-            completed = self._run_dev(root, environment, str(selected_data))
-            self.assertEqual(
-                completed.returncode,
-                0,
-                (completed.stderr or "") + "\n" + (completed.stdout or ""),
-            )
-            arguments = (root / "capture" / "args").read_bytes().split(b"\0")
-            self.assertEqual(
-                [item.decode() for item in arguments],
-                [
-                    str(root / "backend" / "__main__.py"),
-                    "--data-dir",
-                    str(selected_data),
-                    "--host",
-                    "127.0.0.1",
-                    "--port",
-                    "9001",
-                    "--no-browser",
-                ],
-            )
-            self.assertEqual(
-                (root / "capture" / "roots").read_text(encoding="utf-8"),
-                str(allowed_root).replace("\\", "/"),
-            )
-
-    def test_dev_script_loads_config_yaml_by_default_and_ignores_dotenv(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="label-dev-default-") as temporary:
-            root = Path(temporary)
-            configured_data, selected_data, allowed_root = self._prepare_dev_tree(root)
-            (root / ".env").write_text(
-                "LABEL_PORT=8888\nLABEL_HOST=0.0.0.0\n",
-                encoding="utf-8",
-                newline="\n",
-            )
-            (root / "config").mkdir()
-            (root / "config" / "config.yaml").write_text(
-                "\n".join(
-                    (
-                        f"LABEL_DATA_DIR: {_quote_yaml(configured_data)}",
-                        f"LABEL_ALLOWED_DATA_ROOTS: {_quote_yaml(allowed_root)}",
-                        "LABEL_HOST: 127.0.0.1",
-                        "LABEL_PORT: 9001",
-                        "",
-                    )
-                ),
-                encoding="utf-8",
-                newline="\n",
-            )
-            environment = self._dev_env(root, PYTHON_BIN=sys.executable)
-            completed = self._run_dev(root, environment, str(selected_data))
-            self.assertEqual(
-                completed.returncode,
-                0,
-                (completed.stderr or "") + "\n" + (completed.stdout or ""),
-            )
-            arguments = (root / "capture" / "args").read_bytes().split(b"\0")
-            self.assertEqual(arguments[arguments.index(b"--port") + 1], b"9001")
-            self.assertEqual(arguments[arguments.index(b"--host") + 1], b"127.0.0.1")
-
-    def test_dev_script_missing_env_file_exits_2(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="label-dev-missing-") as temporary:
-            root = Path(temporary)
-            _, selected_data, _ = self._prepare_dev_tree(root)
-            missing = root / "missing-config.yaml"
-            environment = self._dev_env(
-                root,
-                ENV_FILE=str(missing),
-                PYTHON_BIN=sys.executable,
-            )
-            completed = self._run_dev(root, environment, str(selected_data))
-            self.assertEqual(completed.returncode, 2)
-            stderr = completed.stderr or ""
-            self.assertIn("指定的配置文件不存在或不可读：", stderr)
-            self.assertIn(str(missing), stderr.replace("/", "\\") + stderr)
-
-    def test_dev_script_nonempty_env_is_not_overwritten(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="label-dev-env-") as temporary:
-            root = Path(temporary)
-            configured_data, selected_data, allowed_root = self._prepare_dev_tree(root)
-            (root / "config").mkdir()
-            (root / "config" / "config.yaml").write_text(
-                "\n".join(
-                    (
-                        f"LABEL_DATA_DIR: {_quote_yaml(configured_data)}",
-                        f"LABEL_ALLOWED_DATA_ROOTS: {_quote_yaml(allowed_root)}",
-                        "LABEL_HOST: 0.0.0.0",
-                        "LABEL_PORT: 9001",
-                        "",
-                    )
-                ),
-                encoding="utf-8",
-                newline="\n",
-            )
-            environment = self._dev_env(
-                root,
-                PYTHON_BIN=sys.executable,
-                LABEL_HOST="127.0.0.1",
-                LABEL_PORT="9002",
-            )
-            completed = self._run_dev(root, environment, str(selected_data))
-            self.assertEqual(
-                completed.returncode,
-                0,
-                (completed.stderr or "") + "\n" + (completed.stdout or ""),
-            )
-            arguments = (root / "capture" / "args").read_bytes().split(b"\0")
-            self.assertEqual(arguments[arguments.index(b"--host") + 1], b"127.0.0.1")
-            self.assertEqual(arguments[arguments.index(b"--port") + 1], b"9002")
-
-    def test_dev_script_defaults_to_current_python_without_conda(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="label-dev-python-") as temporary:
-            root = Path(temporary)
-            configured_data, selected_data, allowed_root = self._prepare_dev_tree(root)
-            fake_conda = root / "conda-root"
-            (fake_conda / "envs" / "label-env").mkdir(parents=True)
-            (root / "config").mkdir()
-            (root / "config" / "config.yaml").write_text(
-                "\n".join(
-                    (
-                        f"LABEL_DATA_DIR: {_quote_yaml(configured_data)}",
-                        f"LABEL_ALLOWED_DATA_ROOTS: {_quote_yaml(allowed_root)}",
-                        f"CONDA_BASE_DIR: {_quote_yaml(fake_conda)}",
-                        "LABEL_HOST: 127.0.0.1",
-                        "LABEL_PORT: 9001",
-                        "",
-                    )
-                ),
-                encoding="utf-8",
-                newline="\n",
-            )
-            environment = self._dev_env(root)
-            python_dir = str(Path(sys.executable).parent)
-            environment["PATH"] = python_dir + os.pathsep + environment.get("PATH", "")
-            completed = self._run_dev(root, environment, str(selected_data))
-            self.assertEqual(
-                completed.returncode,
-                0,
-                (completed.stderr or "") + "\n" + (completed.stdout or ""),
-            )
-            used = (root / "capture" / "python").read_text(encoding="utf-8")
-            self.assertEqual(Path(used).resolve(), Path(sys.executable).resolve())
-            self.assertNotIn("conda-root", used.replace("\\", "/"))
-
-    def test_dev_script_points_vite_proxy_at_the_backend_address(self) -> None:
-        cases = (
-            ("127.0.0.1", "http://127.0.0.1:9101"),
-            ("0.0.0.0", "http://127.0.0.1:9101"),
-            ("::1", "http://[::1]:9101"),
+    def write_config(self, *lines: str) -> None:
+        (self.root / "config" / "config.yaml").write_text(
+            "\n".join((*lines, "")), encoding="utf-8", newline="\n"
         )
-        for host, expected in cases:
-            with self.subTest(host=host), tempfile.TemporaryDirectory(prefix="label-dev-proxy-") as temporary:
-                root = Path(temporary)
-                _, selected_data, _ = self._prepare_dev_tree(root)
-                # 假 Vite 记录收到的代理目标；假后端等它写完再退出，避免两个进程竞争。
-                (root / "frontend" / "node_modules" / "vite" / "bin" / "vite.js").write_text(
-                    "import('node:fs').then((fs) => fs.writeFileSync("
-                    "`${process.env.CAPTURE_DIR}/vite_target`, process.env.LABEL_API_TARGET || ''));\n"
-                    "setInterval(() => {}, 1000);\n",
-                    encoding="utf-8",
-                    newline="\n",
-                )
-                (root / "backend" / "__main__.py").write_text(
-                    "import os\n"
-                    "import time\n"
-                    "from pathlib import Path\n"
-                    "target = Path(os.environ['CAPTURE_DIR']) / 'vite_target'\n"
-                    "deadline = time.time() + 10\n"
-                    "while not target.exists() and time.time() < deadline:\n"
-                    "    time.sleep(0.05)\n",
-                    encoding="utf-8",
-                    newline="\n",
-                )
-                environment = self._dev_env(
-                    root, PYTHON_BIN=sys.executable, LABEL_HOST=host, LABEL_PORT="9101",
-                )
-                completed = self._run_dev(root, environment, str(selected_data))
-                self.assertEqual(
-                    completed.returncode,
-                    0,
-                    (completed.stderr or "") + "\n" + (completed.stdout or ""),
-                )
-                self.assertEqual(
-                    (root / "capture" / "vite_target").read_text(encoding="utf-8"), expected,
-                )
-        vite_config = (PACKAGE_ROOT / "frontend" / "vite.config.ts").read_text(encoding="utf-8")
-        self.assertIn("process.env.LABEL_API_TARGET", vite_config)
-        self.assertNotIn("target: 'http://127.0.0.1:8577'", vite_config)
+
+    def captured(self) -> dict:
+        return json.loads((self.root / "capture" / "run.json").read_text(encoding="utf-8"))
+
+    def assert_exit(self, completed: subprocess.CompletedProcess, code: int) -> None:
+        self.assertEqual(completed.returncode, code, completed.stdout + "\n" + completed.stderr)
+
+    def assert_uses_current_python(self) -> None:
+        # Windows 上实际运行的是同目录的 pythonw.exe。
+        self.assertEqual(
+            Path(self.captured()["python"]).resolve().parent,
+            Path(sys.executable).resolve().parent,
+        )
+
+    def test_start_status_stop_lifecycle(self) -> None:
+        self.assert_exit(self.run_script("status"), 1)
+
+        started = self.run_script("start", "本次 数据")
+        self.assert_exit(started, 0)
+        self.assertIn("http://127.0.0.1:9001", started.stdout)
+        run = self.captured()
+        self.assertEqual(run["args"], ["--no-browser", "--data-dir", "本次 数据"])
+        self.assertEqual(Path(run["cwd"]).resolve(), self.root)
+        self.assert_uses_current_python()
+        pid = (self.root / "logs" / "backend.pid").read_text(encoding="utf-8").strip()
+
+        self.assert_exit(self.run_script("status"), 0)
+        again = self.run_script("start")
+        self.assert_exit(again, 0)
+        self.assertIn(f"后端已在运行（PID {pid}）", again.stdout)
+
+        self.assert_exit(self.run_script("stop"), 0)
+        self.assertFalse((self.root / "logs" / "backend.pid").exists())
+        self.assert_exit(self.run_script("status"), 1)
+        self.assert_exit(self.run_script("stop"), 0)
+
+    def test_start_failure_reports_log_and_leaves_no_pid_file(self) -> None:
+        completed = self.run_script("start", FAKE_BACKEND_FAILS="1")
+        self.assert_exit(completed, 1)
+        self.assertIn("后端启动失败", completed.stderr)
+        self.assertIn("端口被占用", completed.stderr)
+        self.assertFalse((self.root / "logs" / "backend.pid").exists())
+
+    def test_stop_does_not_kill_unrelated_process_reusing_the_pid(self) -> None:
+        other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        self.addCleanup(other.wait)
+        self.addCleanup(other.kill)
+        (self.root / "logs").mkdir()
+        (self.root / "logs" / "backend.pid").write_text(f"{other.pid}\n", encoding="utf-8")
+        self.assert_exit(self.run_script("status"), 1)
+        self.assert_exit(self.run_script("stop"), 0)
+        self.assertIsNone(other.poll())
+
+    def test_python_bin_from_config_yaml_ignores_dotenv(self) -> None:
+        (self.root / ".env").write_text("PYTHON_BIN=/from-dotenv\n", encoding="utf-8")
+        self.write_config(f"PYTHON_BIN: {_quote_yaml(Path(sys.executable))}  # 解释器")
+        self.assert_exit(self.run_script("start"), 0)
+        self.assert_uses_current_python()
+
+    def test_nonempty_env_overrides_config_yaml(self) -> None:
+        self.write_config("PYTHON_BIN: /missing/python-from-yaml")
+        failed = self.run_script("start")
+        self.assert_exit(failed, 2)
+        self.assertIn("/missing/python-from-yaml", failed.stderr)
+        self.assert_exit(self.run_script("start", PYTHON_BIN=sys.executable), 0)
+
+    def test_conda_settings(self) -> None:
+        # 只写安装目录、没有环境名时不走 Conda。
+        self.write_config("CONDA_BASE_DIR: /missing-conda")
+        self.assert_exit(self.run_script("start"), 0)
+        self.assert_uses_current_python()
+        self.assert_exit(self.run_script("stop"), 0)
+
+        self.write_config("CONDA_BASE_DIR: /missing-conda", "CONDA_ENV_NAME: label-env  # 环境名")
+        missing = self.run_script("start")
+        self.assert_exit(missing, 2)
+        expected = "python.exe" if os.name == "nt" else "bin/python"
+        self.assertIn(f"/missing-conda/envs/label-env/{expected}", missing.stderr)
+
+        self.write_config("CONDA_ENV_NAME: label-env")
+        incomplete = self.run_script("start")
+        self.assert_exit(incomplete, 2)
+        self.assertIn("CONDA_BASE_DIR 为空", incomplete.stderr)
+
+    def test_missing_env_file_exits_2(self) -> None:
+        self.write_config("LABEL_PORT: 9001")
+        completed = self.run_script("start", ENV_FILE="missing-config.yaml")
+        self.assert_exit(completed, 2)
+        self.assertIn("指定的配置文件不存在或不可读：", completed.stderr)
+        self.assertIn("missing-config.yaml", completed.stderr)
 
 
 @unittest.skipIf(BASH is None, "需要 Bash")

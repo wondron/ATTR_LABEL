@@ -8,7 +8,9 @@
 
 - Linux
 - Python 3.10 或更高版本（推荐 Python 3.11）
-- Node.js 22 或更高版本（用于 `cd frontend && npm run dev`，以及可选的前端构建；可装进现有 Conda 环境）
+- Node.js 22 或更高版本（运行前端，以及可选的静态构建；可装进现有 Conda 环境）
+- PM2（在后台运行前端）：`npm install -g pm2`
+- Bash（运行后端脚本；Windows 请用 Git Bash，不要用 PowerShell 里的 `bash`，它可能是 WSL）
 - 浏览器
 
 ## 安装
@@ -17,23 +19,24 @@
 
 ```bash
 cd /项目实际路径/label_mulAtti
-chmod +x build_frontend.sh
+chmod +x build_frontend.sh scripts/backend.sh
 cp -n config/config.example.yaml config/config.yaml
 
 # 编辑 config/config.yaml，按需填写本机数据目录等。不要提交 config/config.yaml。
-# Python 默认使用当前环境，一般不必再配 CONDA_*。
-# 使用该文件中计划使用的同一套 Python 安装依赖，例如：
+# Python 默认使用当前环境；也可在该文件中用 PYTHON_BIN 或 CONDA_* 固定一个环境。
+# 用后端实际使用的那套 Python 安装依赖，例如：
 #   conda run -n <环境名> python -m pip install -r requirements.txt
 python3 -m pip install -r requirements.txt
 
 # 安装前端依赖（日常启动不要求先构建静态产物）
 cd frontend
 npm ci
+npm install -g pm2
 ```
 
-推荐把 Node 装进现有 Conda 环境，不需要 root：`conda install -n <环境名> -c conda-forge "nodejs>=22"`。也可以使用系统包或 nvm，再在 `config/config.yaml` 或进程环境中设置 `NODE_BIN_DIR`。若 npm 官方源访问慢或不通，可在 `config/config.yaml` 或进程环境中加一行 `npm_config_registry: https://registry.npmmirror.com`。`./build_frontend.sh` 与 `npm run dev` 使用相同的配置加载顺序：非空 `ENV_FILE`（必须是可读 YAML，否则以退出码 2 报错，不回退），否则只加载 `config/config.yaml`，都没有则使用代码缺省；不再读取仓库根目录 `.env`。若仍需生成静态产物（输出到 `backend/static/`，不提交到 git），可在仓库根目录运行 `./build_frontend.sh`，或在开发机执行 `cd frontend && npm ci && npm run build` 后再把整个 `backend/static/` 复制到目标机器的同一位置。
+推荐把 Node 装进现有 Conda 环境，不需要 root：`conda install -n <环境名> -c conda-forge "nodejs>=22"`。也可以使用系统包或 nvm，再在 `config/config.yaml` 或进程环境中设置 `NODE_BIN_DIR`。若 npm 官方源访问慢或不通，可在 `config/config.yaml` 或进程环境中加一行 `npm_config_registry: https://registry.npmmirror.com`。若需生成静态产物（输出到 `backend/static/`，不提交到 git），可在仓库根目录运行 `./build_frontend.sh`，或在开发机执行 `cd frontend && npm ci && npm run build` 后再把整个 `backend/static/` 复制到目标机器的同一位置。
 
-`cd frontend && npm run dev` 会按以下顺序只加载一份配置（不合并多文件）：非空 `ENV_FILE`（指向 YAML 文件，必须存在且可读，否则以退出码 2 报错，不回退）；否则只加载 `config/config.yaml`；都没有则使用代码缺省。请把常用配置写在 `config/config.yaml`。`config/config.example.yaml` 只是模板，运行时不会读取。不会读取仓库根目录 `.env` 或任何 `.env` 作为默认配置。Windows 与 Linux 都使用同一条命令。配置文件使用扁平的 `KEY: value` YAML，可用 `#` 写注释；路径含空格时加双引号。不要把配置文件当作可执行脚本 `source`。已存在的非空环境变量优先于文件中的同名项；空字符串视为未设置。改完配置后须先结束当前 `npm run dev`（Ctrl+C）再启动，不会热加载。
+后端、前端代理和 `./build_frontend.sh` 按同一顺序只加载一份配置（不合并多文件）：非空 `ENV_FILE`（指向 YAML 文件，必须存在且可读，否则报错，不回退）；否则只加载 `config/config.yaml`；都没有则使用代码缺省。请把常用配置写在 `config/config.yaml`。`config/config.example.yaml` 只是模板，运行时不会读取。不会读取仓库根目录 `.env` 或任何 `.env` 作为默认配置。配置文件使用扁平的 `KEY: value` YAML，可用 `#` 写注释；路径含空格时加双引号。不要把配置文件当作可执行脚本 `source`。已存在的非空环境变量优先于文件中的同名项；空字符串视为未设置。配置不会热加载，修改后需重启，见[进程管理](#进程管理)。
 
 复制或挂载数据后，可以先做只读检查：
 
@@ -46,8 +49,10 @@ python3 verify_package.py /data/label-data
 由于标注数据目录会经常变化，推荐使用：
 
 ```text
-npm run dev（Vite 5173 + FastAPI 8577） → 固定入口 current_label_data → 当前实际数据目录
+浏览器 → 前端 Vite :5173（PM2） ──/api 代理──→ 后端 FastAPI :8577（nohup） → 固定入口 current_label_data → 当前实际数据目录
 ```
+
+前端和后端是两个独立的进程，分别启动、停止和查看日志，重启其中一个不影响另一个。
 
 推荐把服务配置为读取项目下的 `current_label_data` 软链接。软件也提供网页文件夹选择器，可以像 Windows 资源管理器一样逐层点击 Linux 服务器上的目录，适合日常频繁更换标注位置，不依赖 Linux 服务器的图形桌面。外部程序向当前目录写入新图片后，页面通常会自动更新；即使文件系统监听不可用，也会通过周期校准补齐变化。
 
@@ -83,30 +88,29 @@ LABEL_HOST: 127.0.0.1
 LABEL_PORT: 8577
 ```
 
-可用 `LABEL_DATA_DIR` 指定初始数据目录，或在启动时写入 `cd frontend && npm run dev -- /本次使用的数据目录`。需要临时改用另一份文件时可设置 `ENV_FILE=/其他路径/config.yaml`（或相对仓库根的路径），该文件必须是可读的 YAML。已存在的非空环境变量优先于配置文件中的同名项。
+可用 `LABEL_DATA_DIR` 指定初始数据目录，或在启动时写入 `scripts/backend.sh start /本次使用的数据目录`。需要临时改用另一份文件时可设置 `ENV_FILE=/其他路径/config.yaml`（或相对仓库根的路径），该文件必须是可读的 YAML。已存在的非空环境变量优先于配置文件中的同名项。
 
-`LABEL_ALLOWED_DATA_ROOTS` 限制网页只能切换到该目录及其子目录，不要设置成 `/`。多个数据根目录使用当前平台的路径分隔符（Python 的 `os.pathsep`）：Linux 用冒号 `:`，例如 `/data/label-tasks:/mnt/label-archive`；Windows 用分号 `;`，例如 `D:\label-tasks;E:\label-archive`。修改配置后请先结束当前的 `npm run dev`（Ctrl+C），再重新执行 `cd frontend && npm run dev`。Python 默认使用当前环境：Windows 使用 `PATH` 中的 `python`，其他系统使用 `python3`。不必先填写 `CONDA_*` 才能启动。也可用 `PYTHON_BIN` 直接指定解释器；`CONDA_BASE_DIR` / `CONDA_ENV_NAME` 仅在显式配置时才会用于解析，模板默认不启用。
+`LABEL_ALLOWED_DATA_ROOTS` 限制网页只能切换到该目录及其子目录，不要设置成 `/`。多个数据根目录使用当前平台的路径分隔符（Python 的 `os.pathsep`）：Linux 用冒号 `:`，例如 `/data/label-tasks:/mnt/label-archive`；Windows 用分号 `;`，例如 `D:\label-tasks;E:\label-archive`。修改后执行 `scripts/backend.sh restart`。后端默认使用当前环境的 Python：Windows 使用 `PATH` 中的 `python`，其他系统使用 `python3`。要固定使用某个 Conda 环境，可在配置中填写 `CONDA_BASE_DIR` 和 `CONDA_ENV_NAME`，也可用 `PYTHON_BIN` 直接指定解释器。
 
 ### 3. 启动服务
 
-部署时先拉取代码并安装前端依赖，再在 `frontend/` 目录启动开发和后端服务：
+启动后端（在仓库根目录）：
 
 ```bash
 cd /项目实际路径/label_mulAtti
-git pull
-cd frontend
-npm ci
-npm run dev
+scripts/backend.sh start
+# 也可以直接指定本次使用的数据目录
+scripts/backend.sh start /实际/标注数据目录
 ```
 
-也可以直接指定本次使用的数据目录：
+启动前端（在 `frontend/` 目录）：
 
 ```bash
 cd frontend
-npm run dev -- /实际/标注数据目录
+pm2 start ecosystem.config.cjs
 ```
 
-浏览器打开 `http://127.0.0.1:5173/` 即可标注。该命令会同时启动 Vite（5173）和 FastAPI（默认 `127.0.0.1:8577`），页面里的 `/api` 请求由 Vite 代理到后端。不要再运行已删除的 `start.sh` 或 `restart.sh`。
+浏览器打开 `http://127.0.0.1:5173/` 即可标注（端口可用 `LABEL_WEB_PORT` 修改）。页面中的 `/api` 请求由前端代理到后端（默认 `127.0.0.1:8577`）。先启动哪一个都可以；后端未启动时页面能打开，但接口会返回 502。
 
 服务开始监听后会在后台建立图片路径索引，健康响应中的 `initial_scan_complete` 表示这次初始扫描是否完成；该值为 `false` 时接口已经可用，扫描完成后列表会自动刷新。启动和切换文件夹时只扫描图片路径及文件元数据，标注筛选与统计仍读取同名 JSON；点击图片后才读取并校验该图片的内容。尚未写完或损坏的图片也会列出路径，预览时会提示重试。左上角仅显示目录末尾三级，悬停可查看完整路径。
 
@@ -148,12 +152,10 @@ test -d "$NEW_DATA_DIR"
 test -r "$NEW_DATA_DIR"
 test -w "$NEW_DATA_DIR"
 
-# 更新固定入口，然后重新执行 npm run dev
+# 更新固定入口，然后重启后端（前端不用动）
 ln -sfnT "$NEW_DATA_DIR" "$PROJECT_DIR/current_label_data"
 readlink -f "$PROJECT_DIR/current_label_data"
-# 若服务已在运行，先在该终端按 Ctrl+C 结束，再启动：
-cd "$PROJECT_DIR/frontend"
-npm run dev
+"$PROJECT_DIR/scripts/backend.sh" restart
 
 # 确认服务和实际数据目录
 curl -fsS http://127.0.0.1:8577/api/v1/config | python3 -m json.tool
@@ -165,22 +167,22 @@ curl -fsS http://127.0.0.1:8577/api/v1/config | python3 -m json.tool
 
 ### 5. 访问方式
 
-日常启动后，请在运行 `npm run dev` 的那台机器上用浏览器打开：
+日常启动后，请在运行前端的那台机器上用浏览器打开：
 
 ```text
 http://127.0.0.1:5173/
 ```
 
-Vite 默认只监听本机 `127.0.0.1:5173`，后端默认是 `127.0.0.1:8577`。`npm run dev` 会把 Vite 的 `/api` 代理目标设为后端实际监听的地址和端口，修改 `LABEL_HOST`、`LABEL_PORT` 后无需再改 `frontend/vite.config.ts`；监听 `0.0.0.0` 时代理连接本机 `127.0.0.1`。
+Vite 默认只监听本机 `127.0.0.1:5173`，后端默认是 `127.0.0.1:8577`。前端启动时从同一份配置读取 `LABEL_HOST`、`LABEL_PORT` 作为 `/api` 代理目标，不用改 `frontend/vite.config.ts`；监听 `0.0.0.0` 时代理连接本机 `127.0.0.1`。前后端不在同一台机器时，用 `LABEL_API_TARGET` 直接填写后端地址，例如 `http://10.0.0.5:8577`。前端端口默认为 5173，可在 `config/config.yaml` 中用 `LABEL_WEB_PORT` 修改；端口被占用时前端会报错退出，不会自动换用其他端口。
 
-确认 `config/config.yaml` 中包含与此一致的监听配置（若未设置，`npm run dev` 也使用这些运行时缺省）：
+确认 `config/config.yaml` 中包含与此一致的监听配置（未设置时也使用这些缺省值）：
 
 ```yaml
 LABEL_HOST: 127.0.0.1
 LABEL_PORT: 8577
 ```
 
-配置修改后，先用 Ctrl+C 结束当前进程，再执行 `cd frontend && npm run dev`。
+修改 `LABEL_HOST` 或 `LABEL_PORT` 后，后端和前端都要重启：`scripts/backend.sh restart`，`pm2 restart attr-label-frontend`。只修改 `LABEL_WEB_PORT` 时重启前端即可。
 
 此工具没有登录鉴权。若自行把 Vite 或后端改到监听 `0.0.0.0` 并向外网开放，必须通过安全组或防火墙限制来源，不能向整个公网（`0.0.0.0/0`）放行。
 
@@ -196,25 +198,17 @@ LABEL_PORT: 8577
 └── food_002.png
 ```
 
-指定该目录启动（在仓库根目录设置环境变量，或把路径写在命令后面）：
+指定该目录启动后端：
 
 ```bash
-cd frontend
-LABEL_DATA_DIR=/data/label-data npm run dev
+scripts/backend.sh start /data/label-data
 ```
 
-或：
+没有传数据目录时，使用配置中的 `LABEL_DATA_DIR`，未配置则为本工具包中的空目录 `10-temp_label`。命令行中的相对路径从仓库根目录算起。再启动前端：
 
 ```bash
 cd frontend
-npm run dev -- /data/label-data
-```
-
-没有传数据目录时，默认使用本工具包中的空目录 `10-temp_label`（运行时缺省），或已加载的配置文件中的 `LABEL_DATA_DIR`：
-
-```bash
-cd frontend
-npm run dev
+pm2 start ecosystem.config.cjs
 ```
 
 浏览器访问：
@@ -223,9 +217,9 @@ npm run dev
 http://127.0.0.1:5173/
 ```
 
-Windows 与 Linux 都使用同一条 `cd frontend && npm run dev` 命令。请在运行该命令的机器上打开 5173 端口。
+Windows 与 Linux 使用相同的命令；Windows 的后端命令在 Git Bash 中运行。
 
-`config/config.yaml` 配置项与额外环境变量。下表「运行时缺省」是文件与进程环境都未设置时的代码缺省。Python 默认使用当前环境，模板不再填写 Conda 安装路径或环境名。
+`config/config.yaml` 配置项与额外环境变量。下表「运行时缺省」是文件与进程环境都未设置时的代码缺省。
 
 | 变量 | 运行时缺省 | 说明 |
 | --- | --- | --- |
@@ -233,35 +227,60 @@ Windows 与 Linux 都使用同一条 `cd frontend && npm run dev` 命令。请�
 | `CONDA_BASE_DIR` | 空 | 完全可选的 Conda 安装目录。仅当显式设置了非空 `CONDA_ENV_NAME` 时才需要且必须非空；不是启动前必填项。模板默认不启用 |
 | `CONDA_ENV_NAME` | 空；此时默认使用当前环境（Windows 为 `PATH` 中的 `python`，其他系统为 `python3`） | 完全可选的 Conda 环境名。未设置时不走 Conda 解析，不是启动前必填项。模板默认不启用 |
 | `PYTHON_BIN` | 空，再走当前环境（Windows `python`，其他系统 `python3`） | 可选，直接指定 Python 解释器。若同时显式配置了 `CONDA_*`，`PYTHON_BIN` 仍优先 |
-| `NODE_BIN_DIR` | 空（使用 PATH 或已配置 Conda 环境中的 node） | 可选，指定 Node 可执行文件所在目录。`npm run dev` 与 `./build_frontend.sh` 都从 YAML 或进程环境读取 |
-| `LABEL_DATA_DIR` | `10-temp_label` | 未向 `npm run dev` 传入数据目录参数时使用的目录 |
-| `LABEL_HOST` | `127.0.0.1` | FastAPI 监听地址；`npm run dev` 与直接运行 `python -m backend` 使用同一缺省，并读取同一套 YAML；开发启动默认本机回环，以配合 Vite 代理 |
-| `LABEL_PORT` | `8577` | FastAPI 端口；`npm run dev` 会让 Vite 的 `/api` 代理跟随该端口（直接运行 `vite` 时也按此变量回退） |
+| `NODE_BIN_DIR` | 空（使用 PATH 或已配置 Conda 环境中的 node） | 可选，指定 Node 可执行文件所在目录，供 `./build_frontend.sh` 使用。PM2 使用 PATH 中的 Node |
+| `LABEL_DATA_DIR` | `10-temp_label` | 启动后端时没有传数据目录参数所使用的目录 |
+| `LABEL_HOST` | `127.0.0.1` | 后端监听地址，默认只监听本机，由前端代理访问 |
+| `LABEL_PORT` | `8577` | 后端端口；前端的 `/api` 代理跟随该端口 |
+| `LABEL_WEB_PORT` | `5173` | 前端端口，即浏览器访问的端口 |
+| `LABEL_API_TARGET` | 空（由 `LABEL_HOST`、`LABEL_PORT` 推导） | 可选，前端 `/api` 代理的后端地址，用于前后端不在同一台机器的情况 |
 | `LABEL_ALLOWED_DATA_ROOTS` | 空（仅允许初始数据目录） | 网页允许切换的数据根目录；多个路径用当前平台的 `os.pathsep` 分隔（Linux `:`，Windows `;`）。不要设置为 `/` |
 | `LABEL_WATCH_INTERVAL` | `2` | 目录校准间隔（秒），即新照片最迟出现在列表中的大致延迟；调小会增加 CPU 占用 |
 
-后端官方入口是仓库根目录下的 `python -m backend`，由 `npm run dev` 调用，不要把后端逻辑搬到 Node。如需单独调试后端（不启动 Vite，也没有 `/api` 代理），可以在仓库根运行：
+后端入口是仓库根目录下的 `python -m backend`，`scripts/backend.sh` 只负责用 nohup 在后台运行它。需要在前台调试时：
 
 ```bash
-python -m backend \
-  --data-dir /data/label-data \
-  --host 127.0.0.1 \
-  --port 8577 \
-  --no-browser
+# 后端（仓库根目录）
+python -m backend --data-dir /data/label-data --no-browser
+# 前端（frontend/ 目录），只启动 Vite；先用 pm2 stop 停掉占用同一端口的前端
+npm run dev
 ```
 
 ## 进程管理
 
-启动或再次启动统一执行：
+后端（仓库根目录；Windows 在 Git Bash 中运行）：
+
+| 命令 | 作用 |
+| --- | --- |
+| `scripts/backend.sh start [数据目录]` | 用 nohup 在后台启动，等到开始监听才返回；启动失败时打印日志并以非 0 退出 |
+| `scripts/backend.sh stop` | 停止 |
+| `scripts/backend.sh restart [数据目录]` | 重启；修改 `config/` 下的配置或后端代码后执行 |
+| `scripts/backend.sh status` | 查看是否在运行，未运行时退出码为 1 |
+| `tail -f logs/backend.log` | 查看日志，PID 记录在 `logs/backend.pid` |
+
+前端（`frontend/` 目录）：
+
+| 命令 | 作用 |
+| --- | --- |
+| `pm2 start ecosystem.config.cjs` | 后台启动 |
+| `pm2 stop attr-label-frontend` | 停止 |
+| `pm2 restart attr-label-frontend` | 重启；修改监听地址、端口或 `vite.config.ts` 后执行，改页面源码会自动热更新 |
+| `pm2 list`、`pm2 logs attr-label-frontend` | 查看状态和日志 |
+
+关闭终端或退出 SSH 后，两个服务都会继续运行。机器重启后需要重新启动；Linux 上可用 `pm2 startup` 和 `pm2 save` 让前端随系统启动，后端没有自动启动，异常退出后也不会自动拉起。
+
+更新代码后（`npm ci` 会替换前端正在使用的文件，先停前端）：
 
 ```bash
-cd /项目实际路径/label_mulAtti/frontend
-npm run dev
+git pull
+python3 -m pip install -r requirements.txt
+scripts/backend.sh restart
+cd frontend
+pm2 stop attr-label-frontend
+npm ci
+pm2 restart attr-label-frontend
 ```
 
-`npm run dev` 在前台同时运行 Vite 和 FastAPI。在该终端按 Ctrl+C 会结束这两个进程。退出当前 SSH 或关闭终端后，服务会停止。已删除 `start.sh`、`restart.sh` 以及 `annotation.pid` / `annotation.log` 的 nohup 托管流程；不要再查找或运行这些脚本。若需要在 SSH 断开后继续运行，请自行用 tmux、systemd 等托管上述命令。
-
-服务关闭时会主动结束网页的 SSE 实时更新连接，并为其他 HTTP 请求设置 5 秒的退出宽限。
+Linux 上停止后端时会主动结束网页的 SSE 实时更新连接，并为其他 HTTP 请求设置 5 秒的退出宽限。Windows 上后端没有控制台，收不到终止信号，停止时直接结束进程；保存标注使用原子替换，不会留下写了一半的 JSON，但正在进行的下载会中断。
 
 启动后可检查后端健康状态：
 
@@ -318,8 +337,7 @@ ss -ltnp | grep -E ':5173|:8577'
 
 ```bash
 python3 -m pip install -r requirements.txt
-cd frontend
-npm run dev
+scripts/backend.sh restart
 ```
 
 开发验证：`python3 -m unittest discover -s tests -v`，以及 `cd frontend && npm run test`。
@@ -359,7 +377,7 @@ npm run dev
 
 ## 标注选项配置
 
-`config/labels.json` 定义具体型号、容器类别、附件类别和各字段默认值，修改后重启 `npm run dev` 生效；内容有误时服务启动会报出具体原因：
+`config/labels.json` 定义具体型号、容器类别、附件类别和各字段默认值，修改后执行 `scripts/backend.sh restart` 生效；内容有误时服务启动会报出具体原因：
 
 - `device_models`：每个型号写 `name`、`rack_count`（导轨层数）和 `floor_usable`（能否直接放底板）。层位选项按最大的 `rack_count` 自动生成，导出训练数据时也按这两项校验层位。
 - `container_types`、`accessory_types`：容器、附件类别，顺序即界面中的顺序。
@@ -390,11 +408,11 @@ python scripts/export_dinov3_dataset.py \
 ## Linux 服务器注意事项
 
 - 前端构建后的脚本和样式文件名带内容哈希；HTML 入口（`/`、`/shooting-plan`）以及未带哈希的 `/static/` 页面以 `Cache-Control: no-store` 下发，不缓存。带哈希的 `/static/assets/` 则可长期缓存。更新程序、重新构建并重启服务后，浏览器会取得新的 HTML 并加载对应的新资源，无需再强制刷新。
-- 首次启动时通过 `cd frontend && npm run dev -- /绝对数据路径`、`LABEL_DATA_DIR` 指定初始目录；启动后可以在网页中继续切换。
+- 启动后端时通过 `scripts/backend.sh start /绝对数据路径` 或 `LABEL_DATA_DIR` 指定初始目录；启动后可以在网页中继续切换。
 - 页面中的“切换文件夹”使用网页内的服务器目录浏览器：单击选择、双击进入，也可在地址栏填写服务器绝对路径。无需 Linux 图形桌面，并受 `LABEL_ALLOWED_DATA_ROOTS` 限制；未配置时只允许初始数据目录，不会浏览整个服务器。
 - 新图片写入完成后会自动出现在列表中；`watchdog` 不可用或网络文件系统漏报事件时，服务仍会周期扫描校准。右上角“属性统计”只汇总已经保存且格式有效的 JSON，当前未保存表单和异常 JSON 不计入属性分布。
 - 保存 JSON 时使用同目录原子替换；覆盖已有 JSON 会保留其权限位，新建 JSON 遵循服务进程的 `umask`，便于共享组数据集继续协作。
-- 此工具本身不提供登录鉴权。`npm run dev` 默认把 Vite 和 FastAPI 都绑定在本机回环地址。若自行改为对外监听，必须通过云安全组和系统防火墙限制允许访问的来源 IP，不能向整个公网开放。
+- 此工具本身不提供登录鉴权。前端和后端默认都只监听本机回环地址。若自行改为对外监听，必须通过云安全组和系统防火墙限制允许访问的来源 IP，不能向整个公网开放。
 - `image_root` 只记录保存时图片所在目录，不用于定位图片，所以历史 JSON 中保留 Windows 路径也不影响读取。
 - 层位应与设备型号匹配：`C9277A` 和 `C87-i7Pro` 可选 `0`（底板层）及 `1`–`5`；`CQ09-i9` 可选 `0` 及 `1`–`3`；`DB677` 只能选 `1`、`2`。设备型号为“未指定”“未知”或“无”时，层位应选“无”。当前页面不会自动拦截不匹配组合，保存前需人工确认，否则后续训练数据生成会跳过该标注。
 
@@ -403,6 +421,5 @@ python scripts/export_dinov3_dataset.py \
 生成本工具包时，项目的 `00-dataset` 中共有 4554 组已配对的图片和 JSON，且全部可被当前标注工具读取。数据量约 1.15 GB，未重复复制进本工具包。需要继续修改这批标注时，可将整个 `00-dataset` 复制或挂载到本机，然后把它作为启动参数：
 
 ```bash
-cd frontend
-npm run dev -- /data/06-多属性/00-dataset
+scripts/backend.sh start /data/06-多属性/00-dataset
 ```

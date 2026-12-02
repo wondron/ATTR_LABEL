@@ -1,11 +1,11 @@
 # 请将本文件复制为 config/config.yaml 后再修改（例如：cp -n config/config.example.yaml config/config.yaml）。
 # 不要提交 config/config.yaml。
 
-# 默认使用当前环境中的 Python：Windows 使用 PATH 中的 python，其他系统使用 python3。
+# 后端默认使用当前环境中的 Python：Windows 使用 PATH 中的 python，其他系统使用 python3。
 # 可选：直接指定 Python 解释器，相对路径相对仓库根。
 # PYTHON_BIN:
 
-# 可选：仅当需要按 Conda 安装路径解析解释器时再取消注释并填写。未设置时不会走 Conda，不是启动前提。
+# 可选：固定使用某个 Conda 环境时，取消注释并填写安装目录和环境名。
 # CONDA_BASE_DIR:
 # CONDA_ENV_NAME:
 
@@ -15,9 +15,15 @@ LABEL_DATA_DIR: 10-temp_label
 # 网页允许浏览的数据根目录。多个绝对路径用当前平台的路径分隔符分隔（Python 的 os.pathsep：Linux 用冒号 :，Windows 用分号 ;）；留空时仅允许初始目录。
 LABEL_ALLOWED_DATA_ROOTS:
 
-# npm run dev 默认把后端绑在 127.0.0.1:8577；修改地址或端口后，Vite 的 /api 代理会自动跟随。
+# 后端监听地址和端口。修改后重启后端和前端，前端的 /api 代理会自动跟随。
 LABEL_HOST: 127.0.0.1
 LABEL_PORT: 8577
+
+# 前端（浏览器访问）的端口。与其他服务冲突时改成空闲端口，再重启前端。
+LABEL_WEB_PORT: 5173
+
+# 可选：前后端不在同一台机器时，直接指定前端 /api 代理的后端地址，例如 http://10.0.0.5:8577。
+# LABEL_API_TARGET:
 
 # 可选：目录校准间隔（秒），即新照片最迟出现在列表中的大致延迟，默认 2。
 # LABEL_WATCH_INTERVAL: 2

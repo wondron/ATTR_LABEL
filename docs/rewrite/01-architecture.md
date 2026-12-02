@@ -6,7 +6,7 @@
 
 - 用 Vue 3 + TypeScript 重写前端，替换 `annotation_app/static/` 中的原生 JS（`app.js` 约 3,000 行，另有拍摄计划页）。用户可见行为、文案、快捷键和外观与旧版一致。
 - 新增下载图像功能（05 文档）。
-- 日常启动与部署使用 `cd frontend && npm run dev`：一条命令同时拉起 Vite（5173）和 FastAPI（默认 `127.0.0.1:8577`），浏览器打开 5173 即可标注。服务器因此需要 Node（可装进现有 Conda 环境）。可选的静态构建产物仍不进 git。
+- 前端和后端是两个独立进程：后端用 nohup 在后台运行 `python -m backend`（默认 `127.0.0.1:8577`），前端由 PM2 运行 Vite（`127.0.0.1:5173`），浏览器打开 5173 即可标注。服务器因此需要 Node（可装进现有 Conda 环境）和 PM2。可选的静态构建产物仍不进 git。
 
 不做
 
@@ -21,7 +21,7 @@
 | D1 | 保留 Python 后端 | 文件监听、原子写入、修订冲突、目录代际、图片完整性校验都有测试覆盖；换成 Node 没有收益，只有回归风险 |
 | D2 | Vue 3（`<script setup lang="ts">`，Composition API）+ Vite + Pinia；TypeScript `strict: true`；禁止 `any` | 任务要求；Pinia 承载跨组件的会话、列表和编辑状态 |
 | D3 | 两个 Vite 入口（多页）：`index.html` 标注台、`shooting-plan.html` 拍摄计划；不用 vue-router | 后端 `/` 和 `/shooting-plan` 两个路由保持不变 |
-| D4 | 构建产物输出到 `backend/static/`，**不进 git**（加入 `.gitignore`）。日常启动不依赖这次构建：`cd frontend && npm run dev` 由 Vite 提供页面。若仍需静态产物，可运行 `./build_frontend.sh` 或 `cd frontend && npm run build` | 仓库只放源码；可选产物在需要时生成。服务器或开发机都需要 Node 才能跑 `npm run dev`；装不了 Node 时的静态复制办法见第 6 节 |
+| D4 | 构建产物输出到 `backend/static/`，**不进 git**（加入 `.gitignore`）。日常启动不依赖这次构建：由 PM2 运行的 Vite 提供页面。若仍需静态产物，可运行 `./build_frontend.sh` 或 `cd frontend && npm run build` | 仓库只放源码；可选产物在需要时生成。服务器或开发机都需要 Node 才能运行前端；装不了 Node 时的静态复制办法见第 6 节 |
 | D5 | 带内容哈希的资源长期缓存，HTML 不缓存 | 取代旧版的 `?v=` 参数；升级后不必再按 Ctrl+F5 |
 | D6 | 沿用旧版 DOM 结构、元素 id 和 class 名；旧 CSS 原样移植为全局样式 | 外观天然一致；旧测试按 id 取元素，移植成本低 |
 | D7 | 不用组件库；确认框继续用 `window.confirm` | 与旧版一致，测试中容易替换 |
@@ -35,7 +35,7 @@
 ```text
 ATTR_LABEL_VUE/
 ├── AGENTS.md  CLAUDE.md
-├── build_frontend.sh              # 可选静态构建（M0 新增）；日常启动用 npm run dev
+├── build_frontend.sh              # 可选静态构建（M0 新增）；日常启动不需要
 ├── backend/                        # FastAPI 后端（Python 包；官方入口 python -m backend）
 │   ├── __init__.py  __main__.py  app.py  server.py
 │   ├── core/  api/  schemas/  repositories/  services/
@@ -47,7 +47,8 @@ ATTR_LABEL_VUE/
 ├── frontend/
 │   ├── package.json  package-lock.json
 │   ├── vite.config.ts  tsconfig*.json  eslint.config.*
-│   ├── scripts/dev.mjs  write-build-info.mjs  # dev：同时启动 Vite 与 FastAPI；postbuild 写 .build-info
+│   ├── ecosystem.config.cjs        # PM2 配置，只管理前端
+│   ├── scripts/api-target.ts  write-build-info.mjs  # 从配置读取前端端口、推导 /api 代理目标；postbuild 写 .build-info
 │   ├── index.html                  # 入口 1：标注台
 │   ├── shooting-plan.html          # 入口 2：拍摄计划
 │   ├── src/
@@ -65,7 +66,8 @@ ATTR_LABEL_VUE/
 ├── legacy/                         # 旧前端，只作参考，M8 删除
 │   ├── static/                     # 原 annotation_app/static/
 │   └── tests/                      # 原 tests/*.cjs（不再运行）
-├── scripts/                        # M0 新增：make_sample_data.py、check_frontend_build.sh
+├── scripts/                        # backend.sh（后端启停）；M0 新增：make_sample_data.py、check_frontend_build.sh
+├── logs/                           # backend.log、backend.pid，不进 git
 ├── tests/                          # Python 测试（保留；M6 新增下载测试）
 └── docs/rewrite/                   # 本文档集
 ```
@@ -154,6 +156,9 @@ ToastRegion.vue
 import { fileURLToPath, URL } from "node:url";
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
+import { resolveApiTarget, resolveWebPort } from "./scripts/api-target";
+
+const projectDir = fileURLToPath(new URL("..", import.meta.url));
 
 export default defineConfig(({ command }) => ({
   plugins: [vue()],
@@ -167,24 +172,28 @@ export default defineConfig(({ command }) => ({
   },
   server: {
     host: "127.0.0.1",
-    proxy: { "/api": { target: "http://127.0.0.1:8577" } },
+    port: command === "serve" ? resolveWebPort(projectDir) : undefined,
+    strictPort: true,
+    proxy: command === "serve" ? { "/api": { target: resolveApiTarget(projectDir) } } : undefined,
   },
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
 }));
 ```
 
-- 开发与日常启动：在 `frontend/` 下执行 `npm run dev`（仓库根目录则为 `cd frontend && npm run dev`）。该命令同时启动 Vite（`http://127.0.0.1:5173`）和 `python -m backend`（默认 `127.0.0.1:8577`），浏览器打开 5173。现有 `/api` 代理保持指向 `http://127.0.0.1:8577`。会话 cookie 由经代理的第一个 `/api/v1/*` 请求创建，SSE 也经代理透传。开发时拍摄计划页地址为 `/shooting-plan.html`；若使用静态构建，则仍由后端在 `/shooting-plan` 提供，页面中的链接保持 `/shooting-plan`。启动脚本读取 `config/config.yaml`（可用非空 `ENV_FILE` 另指定一份 YAML；该文件必须存在且可读，否则以退出码 2 报错且不回退）。未找到 `config/config.yaml` 时使用代码缺省。`config/config.example.yaml` 只作模板，运行时不读。数据目录为 `LABEL_DATA_DIR`（默认 `10-temp_label`），也可用 `npm run dev -- /数据目录` 覆盖；Python 默认使用当前环境（Windows 用 PATH 中的 `python`，其他系统用 `python3`），可用 `PYTHON_BIN` 覆盖。`CONDA_BASE_DIR`/`CONDA_ENV_NAME` 仅在显式配置时才用于解析，不是启动前提。
+- 后端启动：`scripts/backend.sh start [数据目录]`，另有 `stop`、`restart [数据目录]`、`status`。脚本只做三件事：按 `PYTHON_BIN`、`CONDA_BASE_DIR`/`CONDA_ENV_NAME`、当前环境（Windows 为 PATH 中的 `python`，其他系统为 `python3`）的顺序找解释器；用 nohup 后台运行 `python -m backend --no-browser`，日志和 PID 写入 `logs/`；等到日志出现 uvicorn 监听地址才返回。其余配置（数据目录、监听地址、端口等）由 `python -m backend` 读取和校验。Windows 须在 Git Bash 中运行，脚本改用同目录的 `pythonw.exe`，因为 nohup 挡不住终端关闭时的控制台事件；停止时直接结束进程。
+- 前端启动：在 `frontend/` 下执行 `pm2 start ecosystem.config.cjs`，应用名 `attr-label-frontend`，直接运行 Vite（`http://127.0.0.1:5173`）。`npm run dev` 是前台调试用的纯 Vite，不启动后端。`/api` 代理目标由 `frontend/scripts/api-target.ts` 从同一份配置的 `LABEL_HOST`、`LABEL_PORT` 推导，可用 `LABEL_API_TARGET` 直接指定。端口由 `LABEL_WEB_PORT` 设置，默认 5173，被占用时报错退出，不自动换端口。会话 cookie 由经代理的第一个 `/api/v1/*` 请求创建，SSE 也经代理透传。开发时拍摄计划页地址为 `/shooting-plan.html`；若使用静态构建，则仍由后端在 `/shooting-plan` 提供，页面中的链接保持 `/shooting-plan`。
+- 配置：前后端读取同一份 YAML——非空 `ENV_FILE`（必须存在且可读，否则报错且不回退），否则 `config/config.yaml`，都没有则使用代码缺省。`config/config.example.yaml` 只作模板，运行时不读。
 - 构建产物不进 git：`.gitignore` 含 `backend/static/`、`frontend/node_modules/`、`sample-data/`。Python 测试不依赖构建产物（第 7 节 B2）。
 - 构建标记：`frontend/package.json` 的 `postbuild` 运行 `frontend/scripts/write-build-info.mjs`，把 `git rev-parse HEAD:frontend` 的结果写入 `backend/static/.build-info`。这个值是 `frontend/` 在当前提交中的 tree 哈希，只由内容决定。`frontend/` 有未提交改动时在末尾加 `-dirty`；取不到 git 信息时写 `unknown`。
-- 部署与再次启动：在仓库根目录准备好 `config/config.yaml`（从 `config/config.example.yaml` 复制，不要提交）和 Node/Python 依赖后，执行 `cd frontend && npm run dev`。已删除 `start.sh`、`restart.sh` 及其 nohup/pid/健康检查流程；不要再运行这两份脚本。`npm run dev` 在前台运行，Ctrl+C 同时结束前后端。若 SSH 断开后仍需保持进程，请自行用 tmux、systemd 等托管同一条命令。
+- 部署与再次启动：准备好 `config/config.yaml`（从 `config/config.example.yaml` 复制，不要提交）和 Node、PM2、Python 依赖后，分别启动后端和前端。两者互不依赖，可单独重启；关闭终端后继续运行。更新步骤和命令表见 README「进程管理」。
 
-`build_frontend.sh`（放在仓库根目录；LF 换行，`#!/usr/bin/env bash`，`set -euo pipefail`；与 `npm run dev` 相同：非空 `ENV_FILE`，否则 `config/config.yaml`，都没有则用代码缺省；不再读取 `.env`）仍可用于生成静态产物，但不是日常启动的必要步骤：
+`build_frontend.sh`（放在仓库根目录；LF 换行，`#!/usr/bin/env bash`，`set -euo pipefail`；配置加载规则与前后端相同：非空 `ENV_FILE`，否则 `config/config.yaml`，都没有则用代码缺省；不再读取 `.env`）仍可用于生成静态产物，但不是日常启动的必要步骤：
 
 1. 确定 Node 所在目录，依次取：配置文件或进程环境中的 `NODE_BIN_DIR`；若显式配置了 `CONDA_ENV_NAME` 且该环境的 bin 目录里有 `node`，用该目录（`base` 环境为 `${CONDA_BASE_DIR}/bin`，其余为 `${CONDA_BASE_DIR}/envs/${CONDA_ENV_NAME}/bin`）；否则用 PATH 中的。把该目录放到 PATH 最前面（npm 要找同目录的 node）。
 2. 找不到 Node，或主版本低于 22 时，报错退出并提示下面的安装方法。
 3. 在 `frontend/` 中运行 `npm ci`、`npm run build`。
 
-`scripts/check_frontend_build.sh` 仍保留在仓库中，只打印警告、始终以 0 退出，但日常的 `npm run dev` 不再调用它（页面由 Vite 提供，不依赖 `backend/static/` 是否已构建）：
+`scripts/check_frontend_build.sh` 仍保留在仓库中，只打印警告、始终以 0 退出，但日常启动不调用它（页面由 Vite 提供，不依赖 `backend/static/` 是否已构建）：
 
 - `backend/static/index.html` 不存在 → 警告“前端尚未构建，页面将无法打开。请运行 ./build_frontend.sh”。
 - `.build-info` 与 `git rev-parse HEAD:frontend` 不一致 → 警告“前端构建与当前代码不一致，请运行 ./build_frontend.sh 后再重启”。不在 git 仓库中时跳过这项比较。
@@ -192,7 +201,7 @@ export default defineConfig(({ command }) => ({
 服务器上的 Node：
 
 - 推荐装进现有 Conda 环境，不需要 root：`conda install -n <环境名> -c conda-forge "nodejs>=22"`。也可以用系统包或 nvm 安装，再在 `config/config.yaml` 或进程环境中设置 `NODE_BIN_DIR`。模板 `config/config.example.yaml` 含带注释的可选项 `# NODE_BIN_DIR:`。
-- npm 官方源访问慢或不通时，可在 `config/config.yaml` 或进程环境中加一行 `npm_config_registry: https://registry.npmmirror.com`。`./build_frontend.sh` 与 `npm run dev` 使用相同的 YAML 加载规则，会导出已加载文件中的变量（非空进程环境变量优先，空字符串视为未设置）。
+- npm 官方源访问慢或不通时，可在 `config/config.yaml` 或进程环境中加一行 `npm_config_registry: https://registry.npmmirror.com`。`./build_frontend.sh` 会导出已加载文件中的变量（非空进程环境变量优先，空字符串视为未设置）。
 - 服务器无法安装 Node 时：在开发机检出同一提交，运行 `cd frontend && npm ci && npm run build`，再把整个 `backend/static/` 复制到服务器的同一位置（如 `rsync -a --delete`）。`.build-info` 只由 `frontend/` 的内容决定，同一提交下与服务器一致，不会误报。
 
 ## 7. 后端改动清单（只有这些）

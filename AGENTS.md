@@ -22,7 +22,7 @@
 1. 按里程碑顺序做，一次只做一个。做完更新下方进度表，单独提交，提交信息以 `M<编号>:` 开头。不要 push，不要改 git 远程配置。
 2. 不修改 `../ATTR_LABEL`。M0 把旧前端移到 `legacy/`，只作参考，M8 才删除。
 3. 后端只做 01 文档「后端改动清单」和 05 文档列出的改动。现有 Python 测试必须一直通过；只有清单点名的、依赖旧前端文件的断言可以改写。
-4. 前端构建产物不进 git：`backend/static/` 已加入 `.gitignore`，其中任何文件都不要提交。Python 测试不依赖构建产物（用临时目录模拟）。日常启动与部署都使用 `cd frontend && npm run dev`，由一条命令同时拉起 Vite（5173）和 FastAPI（默认 127.0.0.1:8577）；详见 01 文档第 6 节。可选的静态构建仍可用 `./build_frontend.sh`，产物不要提交。
+4. 前端构建产物不进 git：`backend/static/` 已加入 `.gitignore`，其中任何文件都不要提交。Python 测试不依赖构建产物（用临时目录模拟）。日常启动与部署时前后端分开：后端用 `scripts/backend.sh`（nohup 运行 `python -m backend`，默认 127.0.0.1:8577），前端用 PM2 运行 Vite（127.0.0.1:5173，`/api` 代理到后端）；不要再把两者合并到一条命令。详见 01 文档第 6 节。可选的静态构建仍可用 `./build_frontend.sh`，产物不要提交。
 5. 文案逐字沿用旧代码（`legacy/static/` 下的 `.js` 和 `.html`）；新功能文案用 05 文档给出的原文。保留旧 `index.html` 里的元素 id 和 class 名。
 6. 文档与旧代码行为不一致时，以旧代码为准。文档没覆盖、又影响用户可见行为的取舍，选最保守的做法，并记到 `docs/rewrite/DECISIONS.md`（没有就新建；每条写日期、里程碑、决定、理由）。
 7. 01 文档之外的新运行时依赖，先在 DECISIONS.md 写明理由再加。
@@ -38,15 +38,16 @@ python -m unittest discover -s tests -v
 
 # 前端（Node.js ≥ 22，在 frontend/ 目录下）
 npm ci                # M0 首次用 npm install 生成 package-lock.json
-npm run dev           # 同时启动 Vite（http://127.0.0.1:5173）和 FastAPI（默认 127.0.0.1:8577）；浏览器打开 5173，/api 代理到后端
+npm run dev           # 前台只启动 Vite（http://127.0.0.1:5173，端口由 LABEL_WEB_PORT 设置），/api 代理到后端；后端需另行启动
 npm run test          # Vitest
 npm run type-check    # vue-tsc
 npm run lint
 npm run build         # 输出到 ../backend/static/（不进 git）；日常标注不必先构建
 
-# 启动 / 部署
-# Python 默认使用当前环境。可在 config/config.yaml 中写配置，或设置 LABEL_DATA_DIR 后：
-cd frontend && npm run dev
+# 启动 / 部署（前后端分开；Windows 的 .sh 在 Git Bash 中运行）
+# Python 默认使用当前环境，可在 config/config.yaml 中用 CONDA_* 或 PYTHON_BIN 指定（本机开发用 onnxgpu）。
+scripts/backend.sh start [数据目录]    # 另有 stop / restart / status；日志在 logs/backend.log
+cd frontend && pm2 start ecosystem.config.cjs    # 需先 npm install -g pm2；停止、重启、日志用 pm2 stop/restart/logs attr-label-frontend
 ```
 
 与旧版对照：另开终端进入 `../ATTR_LABEL`，用 `--port 8578` 启动旧服务，指向同一份样例数据的**副本**（两个服务不要写同一个目录）。
