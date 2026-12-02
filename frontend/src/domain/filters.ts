@@ -3,7 +3,14 @@ import { createEmptyAnnotations, type AnnotationDraft } from './annotations'
 import { FIELD_LABELS, resolveFieldOptions, type FieldOptions } from './fields'
 import { imageStatus, type ImageStatus, type StatusFilter } from './images'
 
-export type FilterMode = 'all' | 'default' | 'value' | 'filled' | 'contains'
+export type FilterMode =
+  | 'all'
+  | 'default'
+  | 'value'
+  | 'filled'
+  | 'contains'
+  | 'multi_level'
+  | 'single_level'
 
 export type AnnotationFilterCondition = {
   mode: Exclude<FilterMode, 'all'>
@@ -33,6 +40,28 @@ const NUMERIC_FIELDS: FieldName[] = [
 const DECIMAL_FIELDS: FieldName[] = ['quality', 'main_food_quality', 'water_quality']
 const FILLED_FIELDS: FieldName[] = ['food_name', 'recipe_name', 'device_model']
 const KEYWORD_FIELDS: FieldName[] = ['food_name', 'recipe_name']
+// 多层摆放时标注勾选实际各层，训练只用最上层；按勾选的层数筛查，便于集中复核多层图片
+const LEVEL_COUNT_FIELDS: FieldName[] = ['rack_level']
+const MODE_LABELS: Partial<Record<FilterMode, string>> = {
+  filled: '已填写（非空且非“无”）',
+  multi_level: '多层（勾选两层及以上）',
+  single_level: '单层（只勾一层）',
+}
+
+/** 选择后不用再填写或勾选值的模式。 */
+export const VALUELESS_FILTER_MODES: ReadonlySet<FilterMode> = new Set<FilterMode>([
+  'default',
+  'filled',
+  'multi_level',
+  'single_level',
+])
+
+/** 勾选的层数，不计“无”。 */
+export function rackLevelCount(value: unknown): number {
+  if (!Array.isArray(value)) return 0
+  const levels = value.map((entry) => String(entry).trim()).filter((entry) => entry !== '' && entry !== '无')
+  return new Set(levels).size
+}
 
 export function filterDefaultLabel(value: unknown): string {
   if (value == null || value === '') return '未指定'
@@ -63,10 +92,13 @@ export function availableFilterModes(field: FilterFieldDefinition): Array<[Filte
     ['value', field.multiple ? '包含任一所选值' : '等于指定值'],
   ]
   if (FILLED_FIELDS.includes(field.name)) {
-    modes.push(['filled', '已填写（非空且非“无”）'])
+    modes.push(['filled', MODE_LABELS.filled!])
   }
   if (KEYWORD_FIELDS.includes(field.name)) {
     modes.push(['contains', '包含关键词'])
+  }
+  if (LEVEL_COUNT_FIELDS.includes(field.name)) {
+    modes.push(['multi_level', MODE_LABELS.multi_level!], ['single_level', MODE_LABELS.single_level!])
   }
   return modes
 }
@@ -93,6 +125,8 @@ export function matchesAnnotationFilters(
       if (fallback == null || fallback === '') return value == null || value === ''
       return String(value) === String(fallback)
     }
+    if (condition.mode === 'multi_level') return rackLevelCount(value) >= 2
+    if (condition.mode === 'single_level') return rackLevelCount(value) === 1
     if (condition.values) return Array.isArray(value) && condition.values.some((entry) => value.includes(entry))
     if (condition.mode === 'contains') {
       return String(value)
@@ -155,11 +189,8 @@ export function annotationFilterHoverText(
       const valueText =
         condition.mode === 'default'
           ? filterDefaultLabel(field.default)
-          : condition.mode === 'filled'
-            ? '已填写（非空且非“无”）'
-            : condition.values
-              ? condition.values.join(' / ')
-              : String(condition.value)
+          : MODE_LABELS[condition.mode]
+            ?? (condition.values ? condition.values.join(' / ') : String(condition.value))
       return `${field.label}：${valueText}`
     })
     .join('；')

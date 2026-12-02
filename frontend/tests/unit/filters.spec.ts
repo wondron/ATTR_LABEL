@@ -9,6 +9,7 @@ import {
   filterDefaultLabel,
   listFilteredImages,
   matchesAnnotationFilters,
+  rackLevelCount,
   type AnnotationFilters,
 } from '@/domain/filters'
 import type { AnnotationValues, ImageListItem } from '@/api/types'
@@ -69,6 +70,45 @@ describe('annotationFilterDefinitions', () => {
       'contains',
     ])
     expect(availableFilterModes(quality!).map(([mode]) => mode)).toEqual(['all', 'default', 'value'])
+  })
+
+  it('offers multi-level and single-level modes only on rack levels', () => {
+    const fields = annotationFilterDefinitions(null)
+    const rack = fields.find((field) => field.name === 'rack_level')
+    const accessory = fields.find((field) => field.name === 'accessory_type')
+    expect(availableFilterModes(rack!)).toEqual([
+      ['all', '不限'],
+      ['default', '默认值（无）'],
+      ['value', '包含任一所选值'],
+      ['multi_level', '多层（勾选两层及以上）'],
+      ['single_level', '单层（只勾一层）'],
+    ])
+    expect(availableFilterModes(accessory!).map(([mode]) => mode)).toEqual(['all', 'default', 'value'])
+  })
+})
+
+describe('rack level count filters', () => {
+  it('count distinct checked levels, ignore “无”, and use defaults for unlabeled images', () => {
+    const cases: Array<[ImageListItem, boolean, boolean]> = [
+      [item({ image_id: 'two.jpg', annotations: values({ rack_level: ['1', '3'] }) }), true, false],
+      [item({ image_id: 'floor-two.jpg', annotations: values({ rack_level: ['0', '2'] }) }), true, false],
+      [item({ image_id: 'one.jpg', annotations: values({ rack_level: ['2'] }) }), false, true],
+      [item({ image_id: 'floor.jpg', annotations: values({ rack_level: ['0'] }) }), false, true],
+      [item({ image_id: 'dup.jpg', annotations: values({ rack_level: ['2', '2'] }) }), false, true],
+      [item({ image_id: 'none.jpg', annotations: values() }), false, false],
+      [item({ image_id: 'new.jpg' }), false, false],
+    ]
+    for (const [entry, multi, single] of cases) {
+      expect([
+        entry.image_id,
+        matchesAnnotationFilters(entry, { rack_level: { mode: 'multi_level' } }, defaults),
+        matchesAnnotationFilters(entry, { rack_level: { mode: 'single_level' } }, defaults),
+      ]).toEqual([entry.image_id, multi, single])
+    }
+    const invalid = item({ image_id: 'bad.jpg', annotation_exists: true, annotation_valid: false, annotations: null })
+    expect(matchesAnnotationFilters(invalid, { rack_level: { mode: 'multi_level' } }, defaults)).toBe(false)
+    expect(rackLevelCount(['无'])).toBe(0)
+    expect(rackLevelCount(null)).toBe(0)
   })
 })
 
@@ -149,12 +189,13 @@ describe('filter summary text', () => {
     const filters: AnnotationFilters = {
       food_name: { mode: 'contains', value: '包' },
       recipe_name: { mode: 'filled' },
+      rack_level: { mode: 'multi_level' },
     }
     expect(annotationFilterButtonLabel(2)).toBe('数据筛查（2）')
     expect(annotationFilterButtonLabel(0)).toBe('数据筛查')
     expect(annotationFilterSummaryText(2, 3)).toBe('2 项条件 · 匹配 3 张')
     expect(annotationFilterHoverText(filters, annotationFilterDefinitions(null))).toBe(
-      '食物名称：包；菜谱名称：已填写（非空且非“无”）',
+      '食物名称：包；菜谱名称：已填写（非空且非“无”）；层位：多层（勾选两层及以上）',
     )
   })
 })

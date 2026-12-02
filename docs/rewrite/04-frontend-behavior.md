@@ -174,7 +174,7 @@
 
 ## 11. 数据筛查（`renderAnnotationFilterFields`、`readAnnotationFilters`、`matchesAnnotationFilters`、`commitAnnotationFilters`、`reconcileFilteredSelection`）
 
-- 每个字段一个模式下拉框：不限 / 默认值（括号内显示默认值：null 或空为“未指定”，数组用“、”连接）/ 指定值（多选字段为“包含任一所选值”，其余为“等于指定值”）；食物名称、菜谱名称、设备型号另有“已填写（非空且非“无”）”；食物名称、菜谱名称另有“包含关键词”。值输入区仅在“指定值”“包含关键词”时显示。元素 id：`annotationFilterMode_{字段}`、`annotationFilterChoices_{字段}`、`annotationFilterValue_{字段}`。
+- 每个字段一个模式下拉框：不限 / 默认值（括号内显示默认值：null 或空为“未指定”，数组用“、”连接）/ 指定值（多选字段为“包含任一所选值”，其余为“等于指定值”）；食物名称、菜谱名称、设备型号另有“已填写（非空且非“无”）”；食物名称、菜谱名称另有“包含关键词”；层位另有“多层（勾选两层及以上）”“单层（只勾一层）”（重写后新增，见 DECISIONS）。值输入区仅在“指定值”“包含关键词”时显示。元素 id：`annotationFilterMode_{字段}`、`annotationFilterChoices_{字段}`、`annotationFilterValue_{字段}`。
 - 读取条件时的校验文案见 legacy（多选未选值、单值为空、数值无效三种）。
 - 匹配：
   - 没有条件时全部匹配；有条件时 JSON 异常的图像一律不匹配。
@@ -182,6 +182,7 @@
   - 已填写：值转字符串去空白后非空且不等于“无”（null 不匹配）。
   - 默认值：默认值是数组时要求长度相同且包含全部默认项；默认值为 null 或空字符串时要求值为 null 或空字符串；否则字符串相等。
   - 多选指定值：值数组与所选值有交集。
+  - 多层 / 单层：值数组中去掉“无”后，不同层号的个数 ≥ 2 / 恰好为 1。
   - 包含关键词：`toLocaleLowerCase("zh-CN")` 后包含。
   - 数值：值非 null、非空字符串且 `Number(值) === 条件值`。
   - 其他：严格相等。

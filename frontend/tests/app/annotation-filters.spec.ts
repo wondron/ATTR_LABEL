@@ -37,6 +37,36 @@ test('recipe filters support defaults, exact names, keywords, and filled names',
   }
 })
 
+test('rack level filters show multi-level and single-level placements without choosing levels', async () => {
+  app = await createApp([
+    image('new.jpg'),
+    annotatedImage('none.jpg', { rack_level: ['无'] }),
+    annotatedImage('single.jpg', { rack_level: ['2'] }),
+    annotatedImage('double.jpg', { rack_level: ['1', '3'] }),
+    annotatedImage('floor.jpg', { rack_level: ['0'] }),
+    annotatedImage('floor-and-top.jpg', { rack_level: ['0', '2'] }),
+    { ...annotatedImage('invalid.jpg', { rack_level: ['1', '3'] }), annotation_valid: false },
+  ])
+  for (const [mode, expected, hover] of [
+    ['multi_level', ['double.jpg', 'floor-and-top.jpg'], '层位：多层（勾选两层及以上）'],
+    ['single_level', ['single.jpg', 'floor.jpg'], '层位：单层（只勾一层）'],
+  ] as const) {
+    app.get('openFilterButton').click()
+    await settle()
+    setAnnotationFilter(app, 'rack_level', mode)
+    await settle()
+    expect(app.get('annotationFilterChoices_rack_level').hidden, 'no level choices are needed').toBe(true)
+    await applyAnnotationFilter(app)
+    expect(app.visible()).toEqual([...expected])
+    expect(app.get('annotationFilterSummary').getAttribute('title')).toBe(hover)
+  }
+  app.get('openFilterButton').click()
+  await settle()
+  expect((app.get('annotationFilterMode_rack_level') as HTMLSelectElement).value, 'reopening keeps the applied mode').toBe(
+    'single_level',
+  )
+})
+
 test('attribute defaults include unannotated and missing fields, distinguish zero, and exclude invalid JSON', async () => {
   const defaults = {
     food_name: '无',

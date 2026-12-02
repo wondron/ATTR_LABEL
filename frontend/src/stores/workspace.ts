@@ -20,7 +20,9 @@ import {
 import {
   annotationFilterDefinitions,
   listFilteredImages,
+  VALUELESS_FILTER_MODES,
   type AnnotationFilters,
+  type FilterMode,
 } from '@/domain/filters'
 import { fileNameFromImageId, saveBlob } from '@/domain/blob'
 import { folderNameFromPath, formatBytes, formatPercentage, parseContentDisposition } from '@/domain/format'
@@ -1304,9 +1306,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     for (const field of definitions) {
       const modeInput = document.getElementById(`annotationFilterMode_${field.name}`)
       if (!(modeInput instanceof HTMLSelectElement)) continue
-      const mode = modeInput.value
+      const mode = modeInput.value as FilterMode
       if (mode === 'all') continue
-      if (mode === 'default' || mode === 'filled') {
+      if (VALUELESS_FILTER_MODES.has(mode)) {
         filters[field.name] = { mode }
       } else if (field.multiple) {
         const group = document.getElementById(`annotationFilterChoices_${field.name}`)
