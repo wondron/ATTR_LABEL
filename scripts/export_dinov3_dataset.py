@@ -21,6 +21,8 @@ conversion_report.json（跳过的样本、原因及警告）。源目录只读�
   - 容器、附件 ["无"] → []（确认没有）；附件 ["遮挡"] 原样保留，训练时只监督“遮挡”，其他附件不参与。
   - 层位只识别最上层：多选时取最大的层号（0 = 底板层），["无"] → null。所选层位超出该型号的层数，
     或该型号不能放底板却选了 0 时，默认跳过该样本（见 --rack-mismatch）。
+  - 层位指附件所在的层（0 = 附件平放在底板上），没有附件时为“无”。附件为“无”却选了层位、附件看得见
+    却没选层位时只警告、照常导出，规则与 dinov3_machine 的入库检查相同。
 划分方式与 dinov3_machine 的 script/01-genTrainData.py 相同：按类别分层，内容相同的图片绑定到同一划分。
 """
 
@@ -69,6 +71,13 @@ SKIP_REASONS = {
     "unknown_device": "设备型号不在型号配置表中",
     "rack_mismatch": "层位与设备型号不匹配",
 }
+# 警告不影响导出；层位类警告对应 dinov3_machine 入库检查的同名规则，便于回到标注台核对。
+WARNING_REASONS = {
+    "rack_ignored": "非一体机或其他厂商设备标了层位，已忽略",
+    "rack_unlabeled": "层位与设备型号不匹配，层位不参与训练",
+    "rack_without_accessory": "附件为“无”却选了层位（层位指附件所在的层，没有附件时应为“无”）",
+    "rack_missing": "附件看得见但层位为“无”，层位不参与训练",
+}
 
 
 @dataclass
@@ -91,8 +100,9 @@ class Report:
         message = SKIP_REASONS[code] + (f"：{detail}" if detail else "")
         self.skipped.append({"image": relative, "code": code, "message": message})
 
-    def warn(self, relative: str, message: str) -> None:
-        self.warnings.append({"image": relative, "message": message})
+    def warn(self, relative: str, code: str, detail: str = "") -> None:
+        message = WARNING_REASONS[code] + (f"：{detail}" if detail else "")
+        self.warnings.append({"image": relative, "code": code, "message": message})
 
 
 def die(message: str, code: int = 2) -> None:
@@ -224,8 +234,8 @@ def build_label(
     levels = sorted({int(level) for level in values.rack_level if level != NONE})
     label["rack_level"] = None
     if levels and scene != "oven":
-        kind = "非一体机" if scene == "non_oven" else "外部设备"
-        report.warn(relative, f"{kind}标了层位 {values.rack_level}，已忽略")
+        kind = "非一体机" if scene == "non_oven" else "其他厂商设备"
+        report.warn(relative, "rack_ignored", f"{kind}，层位 {'、'.join(map(str, levels))}")
     elif levels:
         rack_count, floor_usable = rules[values.device_model]
         invalid = [level for level in levels if level > rack_count or (level == 0 and not floor_usable)]
@@ -235,9 +245,15 @@ def build_label(
             if rack_mismatch == "skip":
                 report.skip(relative, "rack_mismatch", detail)
                 return None
-            report.warn(relative, f"层位与设备型号不匹配（{detail}），层位不参与训练")
+            report.warn(relative, "rack_unlabeled", detail)
         else:
             label["rack_level"] = max(levels)  # 只识别最上层
+    if scene == "oven":
+        # 层位指附件所在的层；“遮挡”也算有附件（被盖住时看得出层位就标，看不出可以留“无”）
+        if levels and not label["accessory_type"]:
+            report.warn(relative, "rack_without_accessory", f"层位 {'、'.join(map(str, levels))}")
+        elif not levels and any(name != OCCLUDED for name in label["accessory_type"]):
+            report.warn(relative, "rack_missing", f"附件 {'、'.join(label['accessory_type'])}")
     return label
 
 
@@ -488,17 +504,24 @@ def main(argv: list[str] | None = None) -> int:
     assign_output_stems(samples)
     summary = split_summary(splits)
     skipped_by_reason = dict(Counter(item["code"] for item in report.skipped).most_common())
+    warnings_by_reason = dict(Counter(item["code"] for item in report.warnings).most_common())
 
-    examples: dict[str, list[str]] = defaultdict(list)
-    for item in report.skipped:
-        if len(examples[item["code"]]) < 3:
-            examples[item["code"]].append(item["image"])
+    def examples(items: list[dict[str, str]]) -> dict[str, list[str]]:
+        found: dict[str, list[str]] = defaultdict(list)
+        for item in items:
+            if len(found[item["code"]]) < 3:
+                found[item["code"]].append(item["image"])
+        return found
+
+    skip_examples, warning_examples = examples(report.skipped), examples(report.warnings)
     print(f"标注数据目录：{src}")
     print(f"图片 {image_count} 张：转换 {len(samples)} 张，跳过 {len(report.skipped)} 张")
     for code, count in skipped_by_reason.items():
-        print(f"  跳过 · {SKIP_REASONS[code]}：{count}（例如 {'、'.join(examples[code])}）")
-    if report.warnings:
-        print(f"  警告 {len(report.warnings)} 条（详见 conversion_report.json）")
+        print(f"  跳过 · {SKIP_REASONS[code]}：{count}（例如 {'、'.join(skip_examples[code])}）")
+    for code, count in warnings_by_reason.items():
+        print(f"  警告 · {WARNING_REASONS[code]}：{count}（例如 {'、'.join(warning_examples[code])}）")
+    if warnings_by_reason:
+        print("  警告不影响导出；逐张明细写入输出目录的 conversion_report.json")
     for name in SPLITS:
         print(f"{name:5s}: {summary[name]['total']} 张，{summary[name]['device_model']}")
     if skipped_by_reason.get("device_unspecified"):
@@ -525,6 +548,7 @@ def main(argv: list[str] | None = None) -> int:
         "converted": len(samples),
         "skipped_by_reason": skipped_by_reason,
         "skipped": report.skipped,
+        "warnings_by_reason": warnings_by_reason,
         "warnings": report.warnings,
         "duplicate_conflicts": duplicate_conflicts(samples),
     }

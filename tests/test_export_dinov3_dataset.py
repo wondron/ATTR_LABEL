@@ -207,6 +207,32 @@ class ExportDinov3DatasetTests(unittest.TestCase):
             {"db677_floor.jpg": "unknown_device", "cq09_high.jpg": "unknown_device", "c9277a_top.jpg": "rack_mismatch"},
         )
 
+    def test_rack_is_the_accessory_level_and_inconsistencies_are_only_warned(self) -> None:
+        cases = {
+            # 图片: (附件, 层位, 导出的层位, 警告)
+            "r/no_accessory.jpg": (["无"], ["无"], None, None),  # 没有附件，碗直接放在底板上
+            "r/no_accessory_zero.jpg": (["无"], ["0"], 0, "rack_without_accessory"),
+            "r/tray_on_floor.jpg": (["烤盘"], ["0"], 0, None),  # 附件平放在底板上
+            "r/tray_no_rack.jpg": (["烤盘"], ["无"], None, "rack_missing"),
+            "r/foil_clear.jpg": (["遮挡"], ["2"], 2, None),  # 附件被锡纸盖住，看得出在第 2 层
+            "r/foil_unclear.jpg": (["遮挡"], ["无"], None, None),  # 被盖住，也看不出层位
+        }
+        for relative, (accessory, rack, _, _) in cases.items():
+            self.labeled(relative, container_type=["陶瓷容器"], accessory_type=accessory, rack_level=rack)
+        self.labeled("r/table.jpg", device_model="无", accessory_type=["无"], rack_level=["无"])
+
+        code, output = self.run_export("--val-ratio", "0", "--test-ratio", "0")
+        self.assertEqual(code, 0)
+        out, report = self.outputs(), self.report()
+        warned = {item["image"]: item["code"] for item in report["warnings"]}
+        for relative, (_, _, exported, warning) in cases.items():
+            with self.subTest(image=relative):
+                self.assertEqual(out[relative][1]["rack_level"], exported)  # 只警告，照常导出
+                self.assertEqual(warned.get(relative), warning)
+        self.assertNotIn("r/table.jpg", warned)
+        self.assertEqual(report["warnings_by_reason"], {"rack_without_accessory": 1, "rack_missing": 1})
+        self.assertIn("警告 · 附件为“无”却选了层位", output)
+
     def test_unusable_files_are_reported_and_source_is_untouched(self) -> None:
         self.image("u/no_json.jpg")
         bad = self.image("u/bad_json.jpg")
