@@ -55,3 +55,10 @@
 
 - 决定：删除同时启动前后端的 `frontend/scripts/dev.mjs`。后端由 `scripts/backend.sh start|stop|restart|status` 用 nohup 在后台运行 `python -m backend`，日志和 PID 写入 `logs/`（不进 git）；前端由 PM2 按 `frontend/ecosystem.config.cjs` 直接运行 Vite，`npm run dev` 改为纯 Vite。`/api` 代理目标改由 `frontend/scripts/api-target.ts` 从同一份 YAML 推导，新增可选项 `LABEL_API_TARGET`；Vite 端口由新增的 `LABEL_WEB_PORT` 设置，默认 5173，被占用时报错退出，不自动换端口。Windows 上后端脚本改用 `pythonw.exe`，并记录系统进程号。PM2 全局安装，不加入 `package.json`。后端代码、接口和可选的静态构建不变；依赖 `dev.mjs` 的 Python 测试改为测试 `backend.sh`，代理目标的用例移到 Vitest。
 - 理由：用户要求前后端分开启动和管理。原来一条命令同时管理两个进程，任何一个退出都会带走另一个，关闭终端后两个都停。PM2 的守护进程由所有项目共用，装进 `node_modules` 会在 `npm ci` 时被替换，Windows 上还会占用文件。不自动换端口是因为后台运行时看不到 Vite 换了端口；5173 是 Vite 的默认端口，容易与其他服务冲突，所以可配置。Windows 上实测：用 nohup 运行 `python.exe` 时，关闭 VS Code 终端后后端会退出；Git Bash 的 PID 在终端关闭后也会失效，因此需要 `pythonw.exe` 和系统进程号。
+
+## 2026-12-02 / 收尾 / 界面风格改为与 Image-Embedding 一致
+
+- 决定：标注台和拍摄计划页改用 Image-Embedding 管理界面的风格：浅灰画布上浮着白色圆角面板，面板之间留白；主操作为浅蓝底蓝字，次要操作更浅；状态用浅底胶囊；弹窗使用浅色标题栏。配色集中在 `styles.css` 的变量中。图标改为内联的 Lucide 线性图标（`src/components/AppIcon.vue`，ISC 许可），替换原来用 CSS 画的图标和 `←`、`→`、`↗`、`↻`、`×` 等装饰字符，不新增依赖。元素 id、类名、文案、快捷键和交互不变；`AnnotationForm` 增加两个 `.field-section` 分组容器，仅在宽不小于 1760px 且高不小于 1020px 时显示为卡片。本条取代 2026-12-01「界面视觉不再沿用旧版外观」中的配色、看图区和按钮样式。
+- 与参考界面不同的地方：属性选项选中时仍用实心蓝（取参考界面勾选框的蓝色），二十多个选项里要一眼看出选了哪些；参考界面部分浅灰小字对比度不足，这里加深到不低于 4.5:1，正文不小于 12px；看图区由深灰改为浅灰，但保持中性、不偏蓝，以免影响对食物颜色的判断。列表行高仍为 36px，与 `ImageList.vue` 的 `ROW_HEIGHT` 一致。
+- 同时修复：层位一行的选项之间在部分窗口尺寸下会露出空隙，原因是断点中的 `.choice-grid` 间距覆盖了紧凑布局。
+- 理由：用户要求按 Image-Embedding 的前端风格优化界面，两个内部工具看起来一致。标注时需要不滚动就看到全部字段，改版后在 1000×900 至 1920×1080 的 15 种窗口尺寸下实测，表单均不需要滚动。

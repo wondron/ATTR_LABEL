@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import AppIcon from '@/components/AppIcon.vue'
 import {
   annotationFilterDefinitions,
   availableFilterModes,
@@ -123,7 +124,7 @@ onUnmounted(() => {
           <h2 id="annotationFilterTitle">数据筛查</h2>
           <p id="annotationFilterDescription">不同属性需同时满足；多选属性命中任一所选值即可。未标注图像及缺失属性按默认值匹配。</p>
         </div>
-        <button type="button" class="dialog-close-button" id="closeAnnotationFilterButton" aria-label="关闭数据筛查" title="关闭（Esc）" @click="workspace.closeAnnotationFilter()">×</button>
+        <button type="button" class="dialog-close-button" id="closeAnnotationFilterButton" aria-label="关闭数据筛查" title="关闭（Esc）" @click="workspace.closeAnnotationFilter()"><AppIcon name="close" :size="18" /></button>
       </header>
       <div class="annotation-filter-body">
         <p class="annotation-filter-help">按已保存的标注筛选，可与文件名、标注状态筛选同时使用。异常 JSON 不参与属性匹配。</p>

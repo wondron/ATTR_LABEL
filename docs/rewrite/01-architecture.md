@@ -54,11 +54,12 @@ ATTR_LABEL_VUE/
 │   ├── src/
 │   │   ├── annotation/             # main.ts、App.vue、components/
 │   │   ├── shooting-plan/          # main.ts、App.vue、components/
+│   │   ├── components/             # 两个入口共用的组件：AppIcon.vue（内联线性图标）
 │   │   ├── api/                    # 类型化接口层（不依赖 Vue）
 │   │   ├── domain/                 # 纯函数业务规则（不依赖 Vue）
 │   │   ├── stores/                 # Pinia
 │   │   ├── composables/            # 浏览器副作用：SSE、定时器、快捷键、下载
-│   │   └── styles/                 # 从旧 CSS 移植的全局样式
+│   │   └── styles/                 # 全局样式；设计约定写在 styles.css 开头
 │   └── tests/
 │       ├── helpers/                # 假服务器、假 EventSource、挂载工具
 │       ├── unit/                   # domain/、api/
@@ -156,7 +157,7 @@ ToastRegion.vue
 import { fileURLToPath, URL } from "node:url";
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
-import { resolveApiTarget, resolveWebPort } from "./scripts/api-target";
+import { resolveApiTarget, resolveWebPort } from "./scripts/api-target.ts";
 
 const projectDir = fileURLToPath(new URL("..", import.meta.url));
 

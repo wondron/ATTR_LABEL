@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import AppIcon from '@/components/AppIcon.vue'
 import type { StatisticsField, StatisticsValue } from '@/api/types'
 import { formatPercentage } from '@/domain/format'
 import { useGuardsStore } from '@/stores/guards'
@@ -72,10 +73,10 @@ const coverage = computed(() => statistics.coverageText)
             :disabled="guards.refreshStatisticsDisabled"
             @click="workspace.loadStatistics()"
           >
-            <span class="refresh-icon" aria-hidden="true">↻</span>
+            <AppIcon name="refresh" :size="14" />
             <span id="refreshStatisticsButtonText">{{ statistics.loading ? '汇总中…' : '刷新' }}</span>
           </button>
-          <button type="button" class="dialog-close-button" id="closeStatisticsButton" aria-label="关闭属性分布统计" title="关闭（Esc）" autofocus @click="workspace.closeStatistics()">×</button>
+          <button type="button" class="dialog-close-button" id="closeStatisticsButton" aria-label="关闭属性分布统计" title="关闭（Esc）" autofocus @click="workspace.closeStatistics()"><AppIcon name="close" :size="18" /></button>
         </div>
       </header>
 

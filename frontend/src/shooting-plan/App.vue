@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
+import AppIcon from '@/components/AppIcon.vue'
 import { useShootingPlanStore } from '@/stores/shootingPlan'
 
 const plan = useShootingPlanStore()
@@ -23,7 +24,7 @@ onMounted(() => {
       <span class="brand-copy"><strong>多属性标注台</strong><small>拍摄计划</small></span>
     </a>
     <span class="plan-topbar-note">所有食物共用条件 · 每种食物独立抽样</span>
-    <a class="button button--secondary button--compact plan-back" href="/">← 返回标注台</a>
+    <a class="button button--secondary button--compact plan-back" href="/"><AppIcon name="left" :size="15" />返回标注台</a>
   </header>
 
   <main class="plan-main">
@@ -160,7 +161,7 @@ onMounted(() => {
               </div>
               <p id="resultDescription">{{ plan.resultDescription }}</p>
             </div>
-            <button type="button" id="downloadPlanButton" class="button button--secondary button--compact" :disabled="plan.downloadDisabled" @click="plan.downloadPlan">下载 TXT</button>
+            <button type="button" id="downloadPlanButton" class="button button--secondary button--compact" :disabled="plan.downloadDisabled" @click="plan.downloadPlan"><AppIcon name="download" :size="14" />下载 TXT</button>
           </div>
           <div class="plan-sort-order" aria-label="排序顺序"><span>排序</span><b>名称</b><i>→</i><b>容器</b><i>→</i><b>配件</b><i>→</i><b>层位</b><i>→</i><b>分量规格</b></div>
           <p id="staleResultNotice" class="plan-stale-notice" role="status" :hidden="plan.staleNoticeHidden">条件已修改，下方为上一次的计划。重新生成后即可下载。</p>

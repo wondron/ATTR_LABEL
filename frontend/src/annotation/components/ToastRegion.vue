@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { useToastsStore } from '@/stores/toasts'
 
 const toasts = useToastsStore()
@@ -16,7 +17,7 @@ const toasts = useToastsStore()
         <strong>{{ toast.title }}</strong>
         <p>{{ toast.message }}</p>
       </div>
-      <button type="button" aria-label="关闭提示" @click="toasts.dismiss(toast.id)">×</button>
+      <button type="button" aria-label="关闭提示" @click="toasts.dismiss(toast.id)"><AppIcon name="close" :size="14" /></button>
     </div>
   </div>
 </template>

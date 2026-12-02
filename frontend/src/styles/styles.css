@@ -1,39 +1,51 @@
-/* 设计约定
-   - 界面是中性的不锈钢灰，照片是屏幕上最亮、最饱和的东西。
-   - 看图区是中性深灰的“取景窗”：不偏蓝，衬底不会带偏食物和容器的颜色。
-   - 钴蓝只表示“已选中”和主操作；绿 / 橙 / 红只表示标注状态。
-   - 正文不小于 12px，可点控件不矮于 30px。 */
+/* 设计约定（风格与 Image-Embedding 的管理界面一致）
+   - 浅灰画布上浮着白色圆角面板；面板之间留白，不用粗分隔线。
+   - 主操作是浅蓝底蓝字（--action*），次要操作更浅；实心蓝（--primary）只给选中项。
+   - 绿 / 黄 / 红只表示标注状态，用浅底胶囊。
+   - 看图区是中性浅灰，不偏蓝，衬底不会带偏食物和容器的颜色。
+   - 正文不小于 12px，文字对比度不低于 4.5:1，可点控件不矮于 30px（矮窗口除外）。 */
 :root {
-  --bg: #e7e9ec;
+  --bg: #f6f7f8;
   --surface: #ffffff;
-  --surface-muted: #f4f5f7;
-  --surface-strong: #eaecf0;
-  --ink: #1a1e24;
-  --ink-soft: #485160;
-  --ink-faint: #69727f;
-  --line: #e0e3e8;
-  --line-strong: #c8cdd5;
-  --primary: #2446c4;
-  --primary-dark: #1a359c;
-  --primary-soft: #e9edfb;
-  --primary-line: #b7c4ef;
-  --focus-ring: rgba(36, 70, 196, 0.3);
-  --success: #0f7a5c;
-  --success-soft: #e3f3ec;
-  --warning: #a65d0b;
-  --warning-soft: #fdf0dc;
-  --danger: #bd3242;
-  --danger-soft: #fcebed;
-  --stage: #2b2c2f;
-  --stage-edge: #3d3f44;
-  --stage-ink: #e6e7e9;
-  --stage-ink-soft: #a3a6ad;
-  --shadow-sm: 0 1px 2px rgba(17, 22, 30, 0.06);
-  --shadow-key: 0 1px 0 rgba(17, 22, 30, 0.06);
-  --shadow-md: 0 12px 32px rgba(17, 22, 30, 0.16);
-  --radius-sm: 7px;
+  --surface-muted: #f8fafc;
+  --surface-strong: #eef2f7;
+  --ink: #161a1d;
+  --ink-soft: #334155;
+  --ink-faint: #5f6b7a;
+  --line: #e6e9ee;
+  --line-strong: #d3dbe7;
+  --line-hover: #b7c3d6;
+  --panel-line: rgba(148, 163, 184, 0.28);
+  --primary: #2c56a0;
+  --primary-dark: #1e478e;
+  --primary-soft: #eaf2ff;
+  --primary-line: #c2d5f5;
+  --action: #eaf2ff;
+  --action-hover: #deebff;
+  --action-line: #c7dbff;
+  --action-line-hover: #a9c7ff;
+  --action-ink: #1d4ed8;
+  --quiet: #f2f6ff;
+  --quiet-hover: #e9efff;
+  --quiet-line: #d7e2ff;
+  --quiet-line-hover: #c2d2ff;
+  --focus-ring: #85a8e2;
+  --focus-glow: rgba(59, 130, 246, 0.14);
+  --success: #2a7345;
+  --success-soft: #eaf5ee;
+  --success-line: #bfe0cb;
+  --warning: #8a5a00;
+  --warning-soft: #fff6e5;
+  --warning-line: #f2dcae;
+  --danger: #b42318;
+  --danger-soft: #fdf0ee;
+  --danger-line: #f1c4be;
+  --stage: #f1f2f3;
+  --shadow-md: 0 16px 44px rgba(15, 23, 42, 0.16), 0 6px 14px rgba(15, 23, 42, 0.1);
+  --radius-sm: 8px;
   --radius: 10px;
-  --radius-lg: 14px;
+  --radius-lg: 12px;
+  --chip-h: 32px;
   /* 桌面端长时间使用：用系统 UI 字体，小字号渲染清晰，内网环境也不依赖网络字体 */
   font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei",
     -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif;
@@ -83,8 +95,12 @@ input[type="checkbox"] {
 button:focus-visible,
 input:focus-visible,
 select:focus-visible {
-  outline: 3px solid var(--focus-ring);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
+}
+
+.app-icon {
+  flex: 0 0 auto;
 }
 
 .hidden,
@@ -134,7 +150,7 @@ select:focus-visible {
   grid-template-columns: minmax(200px, 1fr) auto minmax(max-content, 1fr);
   align-items: center;
   gap: 20px;
-  padding: 0 18px;
+  padding: 0 16px;
   border-bottom: 1px solid var(--line);
   background: var(--surface);
 }
@@ -165,40 +181,41 @@ select:focus-visible {
   width: 34px;
   height: 34px;
   flex: 0 0 34px;
+  border: 1px solid #dde6f2;
   border-radius: 9px;
-  background: var(--stage);
+  background: #f0f4fa;
 }
 
 .brand-mark::before {
   content: "";
   position: absolute;
-  top: 12px;
-  right: 7px;
-  bottom: 7px;
-  left: 7px;
-  border: 1.5px solid #d3d5da;
+  top: 11px;
+  right: 6px;
+  bottom: 6px;
+  left: 6px;
+  border: 1.5px solid #5f7ba5;
   border-radius: 3px;
 }
 
 .brand-mark span {
   position: absolute;
-  top: 19px;
-  right: 11px;
-  left: 11px;
+  top: 18px;
+  right: 10px;
+  left: 10px;
   height: 1.5px;
   border-radius: 999px;
-  background: #d3d5da;
+  background: #5f7ba5;
 }
 
 .brand-mark::after {
   content: "";
   position: absolute;
-  top: 5px;
-  right: 8px;
+  top: 4px;
+  right: 7px;
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: #f2a93b;
+  background: var(--primary);
 }
 
 .brand-copy {
@@ -209,9 +226,11 @@ select:focus-visible {
 }
 
 .brand-copy strong {
-  font-size: 15px;
-  font-weight: 650;
-  line-height: 1.3;
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  line-height: 1.25;
 }
 
 .brand-copy small {
@@ -225,27 +244,27 @@ select:focus-visible {
   white-space: nowrap;
 }
 
-/* 四个计数读数，细竖线分隔，不再套框 */
+/* 四个计数读数：描边小框，数字用状态色 */
 .topbar-stats {
   display: flex;
   align-items: center;
+  gap: 8px;
 }
 
 .stat-pill {
   align-items: baseline;
   gap: 6px;
-  padding: 2px 16px;
-  border-left: 1px solid var(--line);
-}
-
-.stat-pill:first-child {
-  border-left: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  white-space: nowrap;
 }
 
 .stat-pill b {
-  font-size: 17px;
-  font-weight: 650;
-  line-height: 1.2;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
   font-variant-numeric: tabular-nums;
 }
 
@@ -279,32 +298,13 @@ select:focus-visible {
 }
 
 .shooting-plan-link:focus-visible {
-  outline: 3px solid var(--focus-ring);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
 .statistics-button {
   flex: 0 0 auto;
   white-space: nowrap;
-}
-
-.statistics-button-icon {
-  position: relative;
-  width: 15px;
-  height: 14px;
-  flex: 0 0 15px;
-  border-bottom: 1.5px solid currentColor;
-}
-
-.statistics-button-icon::before {
-  content: "";
-  position: absolute;
-  inset: 2px 1px 1px;
-  background:
-    linear-gradient(to top, currentColor 0 100%) 0 100% / 3px 45% no-repeat,
-    linear-gradient(to top, currentColor 0 100%) 5px 100% / 3px 82% no-repeat,
-    linear-gradient(to top, currentColor 0 100%) 10px 100% / 3px 62% no-repeat;
-  opacity: 0.82;
 }
 
 .service-status {
@@ -315,31 +315,30 @@ select:focus-visible {
 }
 
 .service-status i {
-  width: 8px;
-  height: 8px;
-  flex: 0 0 8px;
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
   border-radius: 50%;
-  background: var(--warning);
-  box-shadow: 0 0 0 3px var(--warning-soft);
+  background: #c5a16b;
 }
 
 .service-status--online i {
-  background: var(--success);
-  box-shadow: 0 0 0 3px var(--success-soft);
+  background: #4f9a74;
 }
 
 .service-status--offline i {
   background: var(--danger);
-  box-shadow: 0 0 0 3px var(--danger-soft);
 }
 
 .workspace {
   display: grid;
   grid-template-columns:
-    clamp(236px, 15vw, 292px)
-    minmax(0, 1fr)
-    clamp(392px, 27vw, 520px);
+  clamp(244px, 15.5vw, 300px)
+  minmax(0, 1fr)
+  clamp(392px, 27vw, 520px);
+  gap: 12px;
   min-height: 0;
+  padding: 12px 14px 14px;
   overflow: hidden;
 }
 
@@ -348,29 +347,31 @@ select:focus-visible {
 .viewer-panel {
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--panel-line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
 }
 
 .image-sidebar {
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr);
-  border-right: 1px solid var(--line);
-  background: var(--surface);
 }
 
 .sidebar-heading {
   justify-content: space-between;
   gap: 8px;
-  padding: 14px 14px 12px;
+  min-height: 46px;
+  padding: 6px 10px 6px 14px;
+  border-bottom: 1px solid var(--line);
 }
 
 .eyebrow {
   display: block;
   margin-bottom: 3px;
   color: var(--ink-faint);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 500;
 }
 
 h1,
@@ -380,13 +381,20 @@ h2 {
   line-height: 1.3;
 }
 
-.visible-count {
-  padding: 3px 8px;
-  border-radius: 999px;
+.sidebar-heading h1 {
   color: var(--ink-soft);
-  background: var(--surface-strong);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.visible-count {
+  padding: 1px 7px;
+  border-radius: 4px;
+  color: #46638c;
+  background: #eef3fa;
   font-size: 12px;
-  line-height: 1.4;
+  line-height: 1.5;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -394,7 +402,7 @@ h2 {
 .list-tools {
   display: grid;
   gap: 8px;
-  padding: 0 12px 12px;
+  padding: 10px 12px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -412,31 +420,17 @@ h2 {
 
 .search-box {
   position: relative;
+  display: block;
   min-width: 0;
 }
 
-.search-box span {
+.search-box .app-icon {
   position: absolute;
   top: 50%;
-  left: 12px;
-  width: 12px;
-  height: 12px;
-  border: 1.7px solid var(--ink-faint);
-  border-radius: 50%;
-  transform: translateY(-60%);
+  left: 11px;
+  color: var(--ink-faint);
+  transform: translateY(-50%);
   pointer-events: none;
-}
-
-.search-box span::after {
-  content: "";
-  position: absolute;
-  right: -4px;
-  bottom: -3px;
-  width: 5px;
-  height: 1.7px;
-  border-radius: 999px;
-  background: var(--ink-faint);
-  transform: rotate(45deg);
 }
 
 .search-box input,
@@ -445,7 +439,7 @@ h2 {
 .field select {
   width: 100%;
   border: 1px solid var(--line-strong);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius);
   color: var(--ink);
   background-color: var(--surface);
   transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
@@ -455,7 +449,7 @@ h2 {
 .filter-label select,
 .field select {
   appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2369727f' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%235f6b7a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-position: right 11px center;
   background-repeat: no-repeat;
   background-size: 10px 6px;
@@ -464,12 +458,7 @@ h2 {
 .search-box input {
   height: 34px;
   padding: 0 10px 0 33px;
-  background-color: var(--surface-muted);
   font-size: 13px;
-}
-
-.search-box input:hover {
-  background-color: var(--surface);
 }
 
 .filter-label select {
@@ -483,16 +472,16 @@ h2 {
 .filter-label select:hover,
 .field input:hover,
 .field select:hover {
-  border-color: #a9b0bb;
+  border-color: var(--line-hover);
 }
 
 .search-box input:focus,
 .filter-label select:focus,
 .field input:focus,
 .field select:focus {
-  border-color: var(--primary);
+  border-color: #7ea6e8;
   background-color: var(--surface);
-  box-shadow: 0 0 0 3px rgba(36, 70, 196, 0.12);
+  box-shadow: 0 0 0 3px var(--focus-glow);
   outline: none;
 }
 
@@ -524,31 +513,35 @@ h2 {
   line-height: 1.55;
 }
 
+/* 状态只用右侧胶囊表示，圆点不再显示（与胶囊重复） */
+.image-item .state-dot {
+  display: none;
+}
+
 /* 行高与 ImageList.vue 的 ROW_HEIGHT（36px）一致：34px + 上下各 1px 外边距 */
 .image-item {
   display: grid;
-  grid-template-columns: 8px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   width: 100%;
   min-height: 34px;
-  gap: 10px;
+  gap: 8px;
   margin: 1px 0;
-  padding: 0 10px 0 12px;
+  padding: 0 8px 0 10px;
   border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  color: inherit;
+  border-radius: 6px;
+  color: var(--ink-soft);
   background: transparent;
   text-align: left;
   transition: background-color 120ms ease, border-color 120ms ease;
 }
 
 .image-item:hover {
-  background: var(--surface-muted);
+  background: rgba(22, 26, 29, 0.045);
 }
 
 .image-item[aria-selected="true"] {
-  border-color: var(--primary-line);
-  background: var(--primary-soft);
+  background: rgba(44, 86, 160, 0.13);
 }
 
 .image-item-name {
@@ -567,53 +560,30 @@ h2 {
 }
 
 .image-item-state {
+  padding: 0 7px;
+  border-radius: 999px;
   font-size: 12px;
-  font-weight: 500;
+  line-height: 20px;
   white-space: nowrap;
 }
 
-.image-item-state--labeled { color: var(--success); }
-.image-item-state--unlabeled { color: var(--warning); }
-.image-item-state--invalid { color: var(--danger); }
-.image-item-state--draft { color: var(--primary); }
+.image-item-state--labeled { color: var(--success); background: var(--success-soft); }
+.image-item-state--unlabeled { color: var(--warning); background: var(--warning-soft); }
+.image-item-state--invalid { color: var(--danger); background: var(--danger-soft); }
+.image-item-state--draft { color: var(--action-ink); background: var(--primary-soft); }
 
-.state-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #c1c6ce;
-}
-
-.state-dot--labeled {
-  background: var(--success);
-}
-
-.state-dot--unlabeled {
-  background: var(--warning);
-}
-
-.state-dot--invalid {
-  background: var(--danger);
-}
-
-.state-dot--draft {
-  background: var(--primary);
-  box-shadow: 0 0 0 3px var(--primary-soft);
-}
-
-/* 中间一栏是浅色台面，照片放在圆角的深灰取景窗里 */
+/* 看图区：标题栏、图片、翻页栏在同一块白色面板里，图片衬底是中性浅灰 */
 .viewer-panel {
   display: grid;
-  grid-template-rows: 50px minmax(0, 1fr) 60px;
-  overflow: hidden;
-  background: var(--bg);
+  grid-template-rows: 46px minmax(0, 1fr) 54px;
 }
 
 .viewer-header {
   justify-content: space-between;
   gap: 20px;
-  padding: 0 18px;
-  color: var(--ink);
+  padding: 0 12px 0 14px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-soft);
 }
 
 .current-file {
@@ -628,7 +598,7 @@ h2 {
   max-width: 640px;
   overflow: hidden;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -643,10 +613,10 @@ h2 {
 
 .annotation-state {
   display: inline-flex;
-  min-height: 26px;
+  min-height: 24px;
   align-items: center;
   gap: 6px;
-  padding: 3px 10px;
+  padding: 2px 10px;
   border: 1px solid transparent;
   border-radius: 999px;
   font-size: 12px;
@@ -655,9 +625,9 @@ h2 {
 
 .annotation-state::before {
   content: "";
-  width: 7px;
-  height: 7px;
-  flex: 0 0 7px;
+  width: 6px;
+  height: 6px;
+  flex: 0 0 6px;
   border-radius: 50%;
   background: currentColor;
 }
@@ -669,26 +639,26 @@ h2 {
 }
 
 .annotation-state--saved {
-  border-color: #b9dfcd;
+  border-color: var(--success-line);
   color: var(--success);
   background: var(--success-soft);
 }
 
 .annotation-state--unlabeled,
 .annotation-state--warning {
-  border-color: #efd0a1;
+  border-color: var(--warning-line);
   color: var(--warning);
   background: var(--warning-soft);
 }
 
 .annotation-state--draft {
-  border-color: var(--primary-line);
-  color: var(--primary);
+  border-color: var(--action-line);
+  color: var(--action-ink);
   background: var(--primary-soft);
 }
 
 .annotation-state--error {
-  border-color: #efc2c8;
+  border-color: var(--danger-line);
   color: var(--danger);
   background: var(--danger-soft);
 }
@@ -696,12 +666,9 @@ h2 {
 .image-stage {
   position: relative;
   min-height: 0;
-  margin: 0 14px;
   overflow: auto;
-  border-radius: var(--radius-lg);
   background-color: var(--stage);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05), 0 1px 3px rgba(17, 22, 30, 0.18);
-  scrollbar-color: #5b5e64 transparent;
+  scrollbar-color: #b4bac3 transparent;
 }
 
 #previewImage {
@@ -728,80 +695,60 @@ h2 {
   justify-content: center;
   gap: 8px;
   padding: 28px;
-  color: var(--stage-ink);
+  color: var(--ink-soft);
   text-align: center;
 }
 
 .empty-view strong,
 .image-error strong {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 500;
 }
 
 .empty-view p,
 .image-error span {
   margin: 0;
-  color: var(--stage-ink-soft);
-  font-size: 12px;
+  color: var(--ink-faint);
+  font-size: 13px;
 }
 
 .empty-view-mark {
-  position: relative;
-  width: 60px;
-  height: 50px;
-  margin-bottom: 7px;
-  border: 1px solid #55585e;
-  border-radius: 10px;
-}
-
-.empty-view-mark::before {
-  content: "";
-  position: absolute;
-  right: 12px;
-  top: 10px;
-  width: 8px;
-  height: 8px;
-  border: 1px solid #7d8188;
-  border-radius: 50%;
-}
-
-.empty-view-mark::after {
-  content: "";
-  position: absolute;
-  left: 11px;
-  right: 11px;
-  bottom: 10px;
-  height: 17px;
-  background: linear-gradient(135deg, transparent 34%, #63666c 35%, #63666c 51%, transparent 52%),
-    linear-gradient(45deg, transparent 35%, #47494e 36%, #47494e 58%, transparent 59%);
+  display: grid;
+  width: 52px;
+  height: 52px;
+  place-items: center;
+  margin-bottom: 6px;
+  border: 1px solid #dfe4ea;
+  border-radius: var(--radius-lg);
+  color: #8a97a8;
+  background: var(--surface);
 }
 
 .viewer-loading {
-  background: rgba(43, 44, 47, 0.72);
+  background: rgba(241, 242, 243, 0.78);
   backdrop-filter: blur(2px);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .image-error strong {
-  color: #ffa3ad;
+  color: var(--danger);
 }
 
 .zoom-toolbar {
   position: sticky;
   z-index: 5;
-  top: calc(100% - 52px);
+  top: calc(100% - 50px);
   left: 50%;
   display: flex;
   width: max-content;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   margin: 0 auto;
-  padding: 4px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 10px;
-  background: rgba(30, 31, 34, 0.86);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
-  backdrop-filter: blur(8px);
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.1);
 }
 
 .zoom-toolbar button {
@@ -812,14 +759,14 @@ h2 {
   padding: 0 9px;
   border: 0;
   border-radius: 7px;
-  color: var(--stage-ink);
+  color: var(--ink-soft);
   background: transparent;
   font-size: 15px;
 }
 
 .zoom-toolbar button:hover:not(:disabled) {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.1);
+  color: var(--primary);
+  background: #edf3fc;
 }
 
 .zoom-toolbar button:disabled {
@@ -833,7 +780,7 @@ h2 {
 
 #zoomText {
   width: 64px;
-  color: var(--stage-ink-soft);
+  color: var(--ink-faint);
   font-size: 12px;
   text-align: center;
   font-variant-numeric: tabular-nums;
@@ -843,13 +790,14 @@ h2 {
   width: 1px;
   height: 18px;
   margin: 0 2px;
-  background: rgba(255, 255, 255, 0.14);
+  background: var(--line);
 }
 
 .viewer-footer {
   justify-content: space-between;
   gap: 8px;
-  padding: 0 14px;
+  padding: 0 10px;
+  border-top: 1px solid var(--line);
 }
 
 .viewer-footer > .button {
@@ -860,9 +808,6 @@ h2 {
   position: relative;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
-  overflow: hidden;
-  border-left: 1px solid var(--line);
-  background: var(--surface);
 }
 
 .schema-version {
@@ -873,7 +818,7 @@ h2 {
   cursor: help;
 }
 
-/* 按钮：钴蓝实心只给主操作；其余是白色“按键”或灰色平按钮 */
+/* 按钮：主操作浅蓝底蓝字；次要操作更浅；ghost / subtle 为白底描边 */
 .button {
   display: inline-flex;
   min-height: 36px;
@@ -882,11 +827,13 @@ h2 {
   gap: 6px;
   padding: 0 14px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--radius);
   font-size: 13px;
   font-weight: 600;
+  letter-spacing: 0.01em;
   line-height: 1.2;
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
+  white-space: nowrap;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 
 .button:active:not(:disabled) {
@@ -895,48 +842,50 @@ h2 {
 
 .button:disabled {
   cursor: not-allowed;
-  opacity: 0.5;
-  box-shadow: none;
+  opacity: 0.55;
 }
 
 .button--primary {
-  border-color: var(--primary);
-  color: #fff;
-  background: var(--primary);
-  box-shadow: 0 1px 2px rgba(26, 53, 156, 0.3);
+  border-color: var(--action-line);
+  color: var(--action-ink);
+  background: var(--action);
+  font-weight: 700;
 }
 
 .button--primary:hover:not(:disabled) {
-  border-color: var(--primary-dark);
-  background: var(--primary-dark);
+  border-color: var(--action-line-hover);
+  background: var(--action-hover);
 }
 
-/* 主按钮禁用时换成灰底，而不是半透明的蓝色，免得看起来像加载失败 */
-.button--primary:disabled {
-  border-color: var(--line-strong);
-  color: var(--ink-faint);
-  background: var(--surface-strong);
-  opacity: 1;
+.button--secondary {
+  border-color: var(--quiet-line);
+  color: var(--ink-soft);
+  background: var(--quiet);
 }
 
-.button--secondary,
-.button--ghost {
+.button--secondary:hover:not(:disabled) {
+  border-color: var(--quiet-line-hover);
+  background: var(--quiet-hover);
+}
+
+.button--ghost,
+.button--subtle {
   border-color: var(--line-strong);
-  color: var(--ink);
+  color: var(--ink-soft);
   background: var(--surface);
-  box-shadow: var(--shadow-key);
 }
 
-.button--secondary:hover:not(:disabled),
-.button--ghost:hover:not(:disabled) {
-  border-color: #a9b0bb;
+.button--ghost:hover:not(:disabled),
+.button--subtle:hover:not(:disabled) {
+  border-color: var(--line-hover);
+  color: var(--primary);
   background: var(--surface-muted);
 }
 
 .button[aria-pressed="true"] {
-  border-color: var(--primary-line);
-  color: var(--primary-dark);
-  background: var(--primary-soft);
+  border-color: var(--action-line);
+  color: var(--action-ink);
+  background: var(--action);
 }
 
 .download-button {
@@ -959,16 +908,16 @@ h2 {
   max-height: calc(100dvh - 32px);
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
+  border: 1px solid #4b5563;
+  border-radius: var(--radius-sm);
   color: var(--ink);
   background: var(--surface);
   box-shadow: var(--shadow-md);
 }
 
 .annotation-filter-dialog::backdrop {
-  background: rgba(17, 24, 33, 0.58);
-  backdrop-filter: blur(3px);
+  background: rgba(15, 23, 42, 0.38);
+  backdrop-filter: blur(2px);
 }
 
 .annotation-filter-modal {
@@ -984,13 +933,13 @@ h2 {
 
 .annotation-filter-body {
   overflow-y: auto;
-  padding: 16px 22px 22px;
+  padding: 14px 18px 18px;
 }
 
 .annotation-filter-help {
   margin: 0 0 14px;
   color: var(--ink-soft);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.6;
 }
 
@@ -1005,10 +954,10 @@ h2 {
   align-content: start;
   gap: 9px;
   min-width: 0;
-  padding: 13px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface-muted);
+  padding: 12px;
+  border: 1px solid #e8edf5;
+  border-radius: var(--radius);
+  background: #fcfdff;
 }
 
 .annotation-filter-field > label {
@@ -1023,10 +972,10 @@ h2 {
   height: 36px;
   padding: 0 9px;
   border: 1px solid var(--line-strong);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius);
   color: var(--ink);
   background: var(--surface);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .annotation-filter-values {
@@ -1041,16 +990,16 @@ h2 {
   gap: 5px;
   padding: 6px 8px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
-  font-size: 12px;
+  font-size: 13px;
   cursor: pointer;
 }
 
 .annotation-filter-choice:has(input:checked) {
-  border-color: var(--primary);
+  border-color: #b7cdf3;
   color: var(--primary);
-  background: var(--primary-soft);
+  background: #edf3fc;
 }
 
 .annotation-filter-choice input {
@@ -1059,7 +1008,7 @@ h2 {
 }
 
 .annotation-filter-footer {
-  padding: 12px 22px 16px;
+  padding: 12px 18px 14px;
   border-top: 1px solid var(--line);
 }
 
@@ -1085,28 +1034,14 @@ h2 {
 }
 
 .button--danger {
-  border-color: #ebc0c6;
+  border-color: var(--danger-line);
   color: var(--danger);
-  background: var(--surface);
-  box-shadow: var(--shadow-key);
+  background: var(--danger-soft);
 }
 
 .button--danger:hover:not(:disabled) {
-  border-color: var(--danger);
-  color: #fff;
-  background: var(--danger);
-}
-
-.button--subtle {
-  border-color: var(--line);
-  color: var(--ink-soft);
-  background: var(--surface-muted);
-}
-
-.button--subtle:hover:not(:disabled) {
-  border-color: var(--line-strong);
-  color: var(--ink);
-  background: var(--surface-strong);
+  border-color: #e9a59c;
+  background: #fbe4e0;
 }
 
 .button--compact {
@@ -1119,11 +1054,11 @@ h2 {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr);
   align-items: start;
-  gap: 9px;
-  margin: 14px 18px 0;
-  padding: 8px 12px;
+  gap: 8px;
+  margin: 12px 16px 0;
+  padding: 7px 11px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius);
   color: var(--ink-soft);
   background: var(--surface-muted);
   line-height: 1.45;
@@ -1134,23 +1069,7 @@ h2 {
 }
 
 .status-banner-icon {
-  position: relative;
-  width: 16px;
-  height: 16px;
-  border: 2px solid currentColor;
-  border-radius: 50%;
-}
-
-.status-banner-icon::after {
-  content: "";
-  position: absolute;
-  top: 4px;
-  left: 7px;
-  width: 2px;
-  height: 6px;
-  border-radius: 2px;
-  background: currentColor;
-  box-shadow: 0 8px 0 -0.3px currentColor;
+  margin-top: 4px;
 }
 
 .status-banner strong {
@@ -1165,51 +1084,35 @@ h2 {
   font-size: 13px;
 }
 
-/* 提示条的底色随状态变；左侧色条只给需要处理的状态 */
+/* 提示条的底色和图标随状态变 */
 .status-banner--warning {
-  border-color: #efd0a1;
-  color: #85490a;
+  border-color: var(--warning-line);
+  color: var(--warning);
   background: var(--warning-soft);
 }
 
 .status-banner--unlabeled {
-  border-color: #e8c189;
-  color: #7c4507;
+  border-color: var(--warning-line);
+  color: var(--warning);
   background: var(--warning-soft);
-  box-shadow: inset 3px 0 0 var(--warning);
 }
 
 .status-banner--draft {
-  border-color: var(--primary-line);
+  border-color: var(--action-line);
   color: var(--primary-dark);
   background: var(--primary-soft);
-  box-shadow: inset 3px 0 0 var(--primary);
 }
 
 .status-banner--error {
-  border-color: #efc2c8;
-  color: #9a2a37;
+  border-color: var(--danger-line);
+  color: var(--danger);
   background: var(--danger-soft);
-  box-shadow: inset 3px 0 0 var(--danger);
 }
 
 .status-banner--success {
-  border-color: #b4dcc9;
-  color: #11654d;
+  border-color: var(--success-line);
+  color: var(--success);
   background: var(--success-soft);
-}
-
-.status-banner--success .status-banner-icon::after {
-  top: 2px;
-  left: 5px;
-  width: 5px;
-  height: 9px;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  transform: rotate(45deg);
 }
 
 #annotationForm {
@@ -1222,15 +1125,20 @@ h2 {
 #annotationFields {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 13px;
   min-width: 0;
   margin: 0;
-  padding: 16px 18px 18px;
+  padding: 13px 16px 14px;
   border: 0;
 }
 
 #annotationFields:disabled {
   opacity: 0.62;
+}
+
+/* 上半部分是填写项，下半部分是多选项；窗口够高时各自成卡片（见下方断点） */
+.field-section {
+  display: contents;
 }
 
 /* Three rows of short inputs, then the option groups. */
@@ -1260,11 +1168,11 @@ h2 {
 
 .field-label {
   display: block;
-  margin-bottom: 6px;
+  margin-bottom: 5px;
   overflow: hidden;
-  color: var(--ink-soft);
+  color: var(--ink-faint);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1295,7 +1203,7 @@ h2 {
 
 .field input::placeholder,
 .search-box input::placeholder {
-  color: #9aa1ac;
+  color: #7b8aa0;
 }
 
 .field-help,
@@ -1366,19 +1274,18 @@ h2 {
   opacity: 0;
 }
 
-/* 选项像控制面板上的按键：未选是白色凸起的键，选中是按下并点亮的钴蓝键 */
+/* 未选是白底描边；选中是实心蓝，二十多个选项里一眼能看出选了哪些 */
 .choice-chip span {
   display: inline-flex;
   min-width: 42px;
-  height: 32px;
+  height: var(--chip-h);
   align-items: center;
   justify-content: center;
-  padding: 0 12px;
+  padding: 0 11px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
-  color: var(--ink);
+  color: var(--ink-soft);
   background: var(--surface);
-  box-shadow: var(--shadow-key);
   font-size: 13px;
   line-height: 1;
   white-space: nowrap;
@@ -1388,25 +1295,26 @@ h2 {
 }
 
 .choice-chip:hover span {
-  border-color: #a9b0bb;
-  background: var(--surface-muted);
+  border-color: #b7cdf3;
+  color: var(--primary);
+  background: #f4f8ff;
 }
 
 /* Filled when selected so the chosen values read at a glance. */
 .choice-chip input:checked + span {
-  border-color: var(--primary-dark);
+  border-color: var(--primary);
   color: #fff;
   background: var(--primary);
-  box-shadow: inset 0 1px 2px rgba(10, 20, 60, 0.35);
+  font-weight: 600;
 }
 
 .choice-chip input:focus-visible + span {
-  outline: 3px solid var(--focus-ring);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
 .choice-chip--invalid span {
-  border-color: #ebc0c6;
+  border-color: var(--danger-line);
   color: var(--danger);
   background: var(--danger-soft);
 }
@@ -1418,17 +1326,17 @@ h2 {
 }
 
 /* Rack levels are one row of oven shelf positions (无, 0 … 5) that never
-   wraps: equal columns share the row at any panel width. */
-.choice-grid--compact {
+   wraps: equal columns share the row at any panel width. Two classes, so the
+   .choice-grid gap of the breakpoints below does not open gaps in the track. */
+.choice-grid.choice-grid--compact {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
-  gap: 0;
+  gap: 2px;
+  padding: 2px;
   border: 1px solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-  background: var(--surface);
-  box-shadow: var(--shadow-key);
+  border-radius: var(--radius);
+  background: #f7f8fa;
 }
 
 .choice-grid--compact .choice-chip {
@@ -1439,38 +1347,34 @@ h2 {
 .choice-grid--compact .choice-chip span {
   width: 100%;
   min-width: 0;
+  height: calc(var(--chip-h) - 4px);
   padding: 0 4px;
   overflow: hidden;
-  border: 0;
-  border-left: 1px solid var(--line);
-  border-radius: 0;
-  box-shadow: none;
+  border-color: transparent;
+  background: transparent;
   font-variant-numeric: tabular-nums;
 }
 
 .choice-grid--compact .choice-chip input:checked + span {
-  border-left-color: var(--primary);
-}
-
-.choice-grid--compact .choice-chip:first-child span {
-  border-left: 0;
+  border-color: var(--primary);
+  background: var(--primary);
 }
 
 .choice-grid--compact .choice-chip input:focus-visible + span {
-  outline-offset: -3px;
+  outline-offset: 0;
 }
 
 .field.has-error .choice-grid--compact {
   margin: 0;
-  padding: 0;
+  padding: 2px;
   border-color: var(--danger);
   box-shadow: none;
 }
 
 .annotation-actions {
-  padding: 12px 18px 14px;
+  padding: 10px 16px 12px;
   border-top: 1px solid var(--line);
-  background: var(--surface-muted);
+  background: #fcfdff;
 }
 
 .save-meta {
@@ -1490,7 +1394,7 @@ h2 {
 }
 
 .save-state--dirty { color: var(--warning); }
-.save-state--saving { color: var(--primary); }
+.save-state--saving { color: var(--action-ink); }
 .save-state--saved { color: var(--success); }
 .save-state--error { color: var(--danger); }
 
@@ -1504,6 +1408,22 @@ h2 {
   min-width: 0;
   padding: 0 8px;
   white-space: nowrap;
+}
+
+/* 三个保存按钮主次分明：保存是白底，保存并下一张最深，带入居中 */
+.save-buttons .button--secondary {
+  border-color: var(--line-strong);
+  background: var(--surface);
+}
+
+.save-buttons .button--primary {
+  border-color: var(--action-line-hover);
+  background: #d9e7ff;
+}
+
+.save-buttons .button--primary:hover:not(:disabled) {
+  border-color: #86b0fb;
+  background: #cbdefe;
 }
 
 /* A single-key shortcut shown on the button it triggers. */
@@ -1523,27 +1443,16 @@ h2 {
   opacity: 0.7;
 }
 
-.button--primary .button-key {
-  border-color: rgba(255, 255, 255, 0.5);
-  background: rgba(255, 255, 255, 0.14);
-  opacity: 1;
-}
-
-.button--primary:disabled .button-key {
-  border-color: currentColor;
-  background: transparent;
-}
-
 /* Save, next, and carry the names: softer than the primary, louder than 保存. */
 .button--carry {
-  border-color: var(--primary-line);
+  border-color: var(--quiet-line);
   color: var(--primary-dark);
-  background: var(--primary-soft);
+  background: var(--quiet);
 }
 
 .button--carry:hover:not(:disabled) {
-  border-color: var(--primary);
-  background: #dce3f9;
+  border-color: var(--quiet-line-hover);
+  background: var(--quiet-hover);
 }
 
 /* The remaining shortcuts (E and R are on their buttons) in one row. */
@@ -1574,9 +1483,8 @@ h2 {
   place-items: center;
   padding: 0 5px;
   border: 1px solid var(--line-strong);
-  border-bottom-width: 2px;
-  border-radius: 4px;
-  color: var(--ink);
+  border-radius: 5px;
+  color: var(--ink-soft);
   background: var(--surface);
   font: inherit;
   font-size: 11px;
@@ -1595,9 +1503,13 @@ h2 {
 
 /* Tall windows (1080p at 100%): spend the spare height on larger targets. */
 @media (min-width: 1760px) and (min-height: 940px) {
+  :root {
+    --chip-h: 34px;
+  }
+
   #annotationFields {
-    gap: 20px;
-    padding: 18px 20px 20px;
+    gap: 16px;
+    padding: 14px 16px;
   }
 
   .field-row {
@@ -1619,22 +1531,33 @@ h2 {
   }
 
   .choice-chip span {
-    height: 34px;
     padding: 0 13px;
     font-size: 14px;
   }
 
-  .status-banner {
-    margin: 16px 20px 0;
-    padding: 9px 12px;
-  }
-
   .annotation-actions {
-    padding: 14px 20px 16px;
+    padding: 12px 16px 14px;
   }
 
   .annotation-actions .button {
-    min-height: 44px;
+    min-height: 42px;
+  }
+}
+
+/* 1080p 全屏：放得下时把两组字段放进卡片 */
+@media (min-width: 1760px) and (min-height: 1020px) {
+  .field-section {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 14px;
+    border: 1px solid #e8edf5;
+    border-radius: var(--radius);
+    background: #fcfdff;
+  }
+
+  #annotationFields {
+    gap: 12px;
   }
 }
 
@@ -1642,15 +1565,10 @@ h2 {
   display: inline-block;
   width: 18px;
   height: 18px;
-  border: 2px solid #d5d9df;
+  border: 2px solid #d7e0ee;
   border-top-color: var(--primary);
   border-radius: 50%;
   animation: spin 700ms linear infinite;
-}
-
-.spinner--light {
-  border-color: #55585e;
-  border-top-color: #c9d3f5;
 }
 
 @keyframes spin {
@@ -1676,11 +1594,10 @@ h2 {
   gap: 10px;
   padding: 12px 13px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius);
   color: var(--ink);
-  background: rgba(255, 255, 255, 0.97);
+  background: var(--surface);
   box-shadow: var(--shadow-md);
-  backdrop-filter: blur(8px);
   animation: toast-in 180ms ease both;
   pointer-events: auto;
 }
@@ -1732,11 +1649,11 @@ h2 {
   max-height: none;
   padding: 0;
   overflow: hidden;
-  border: 1px solid rgba(203, 210, 220, 0.9);
-  border-radius: 18px;
+  border: 1px solid #4b5563;
+  border-radius: var(--radius-sm);
   color: var(--ink);
   background: var(--surface);
-  box-shadow: 0 28px 80px rgba(15, 24, 39, 0.3);
+  box-shadow: var(--shadow-md);
 }
 
 .statistics-dialog[open] {
@@ -1744,8 +1661,8 @@ h2 {
 }
 
 .statistics-dialog::backdrop {
-  background: rgba(17, 24, 33, 0.58);
-  backdrop-filter: blur(3px);
+  background: rgba(15, 23, 42, 0.38);
+  backdrop-filter: blur(2px);
 }
 
 @keyframes statistics-dialog-in {
@@ -1765,9 +1682,9 @@ h2 {
   align-items: flex-start;
   justify-content: space-between;
   gap: 24px;
-  padding: 20px 22px 17px;
-  border-bottom: 1px solid var(--line);
-  background: var(--surface);
+  padding: 10px 12px 10px 18px;
+  border-bottom: 1px solid #e6ebf3;
+  background: #f7f9fc;
 }
 
 .statistics-modal-heading {
@@ -1776,14 +1693,15 @@ h2 {
 
 .statistics-modal-heading h2 {
   margin: 0;
-  font-size: 22px;
+  font-size: 20px;
+  font-weight: 800;
   line-height: 1.25;
 }
 
 .statistics-modal-heading p {
-  margin: 6px 0 0;
-  color: var(--ink-soft);
-  font-size: 12px;
+  margin: 4px 0 0;
+  color: var(--ink-faint);
+  font-size: 13px;
   line-height: 1.5;
 }
 
@@ -1794,37 +1712,28 @@ h2 {
   gap: 8px;
 }
 
-.refresh-icon {
-  font-size: 16px;
-  line-height: 1;
-}
-
 .dialog-close-button {
   display: grid;
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   place-items: center;
-  padding: 0 0 2px;
-  border: 1px solid transparent;
-  border-radius: 9px;
-  color: var(--ink-soft);
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: var(--ink-faint);
   background: transparent;
-  font-size: 24px;
-  font-weight: 300;
-  line-height: 1;
 }
 
 .dialog-close-button:hover {
-  border-color: var(--line);
-  color: var(--ink);
-  background: var(--surface-strong);
+  color: var(--primary);
+  background: #e8eff9;
 }
 
 .statistics-modal-body {
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 18px 22px 26px;
+  padding: 14px 18px 20px;
   scrollbar-width: thin;
   scrollbar-color: #c2c7cf transparent;
 }
@@ -1839,37 +1748,24 @@ h2 {
 .overview-card {
   position: relative;
   min-width: 0;
-  padding: 13px 14px 12px;
+  padding: 11px 14px;
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 11px;
-  background: var(--surface-muted);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
 }
-
-.overview-card::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 4px;
-  background: var(--primary);
-}
-
-.overview-card--success::before { background: var(--success); }
-.overview-card--warning::before { background: var(--warning); }
-.overview-card--danger::before { background: var(--danger); }
 
 .overview-card > span {
   display: block;
-  color: var(--ink-soft);
-  font-size: 12px;
-  font-weight: 650;
+  color: var(--ink-faint);
+  font-size: 13px;
 }
 
 .overview-card strong {
   display: block;
   margin-top: 3px;
   color: var(--primary);
-  font-size: 25px;
+  font-size: 22px;
   font-variant-numeric: tabular-nums;
   line-height: 1.15;
 }
@@ -1882,8 +1778,8 @@ h2 {
   display: block;
   margin-top: 4px;
   overflow: hidden;
-  color: var(--ink-soft);
-  font-size: 11px;
+  color: var(--ink-faint);
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1895,11 +1791,11 @@ h2 {
   gap: 18px;
   margin-bottom: 13px;
   padding: 9px 11px;
-  border: 1px solid #d8e1f5;
-  border-radius: 9px;
-  color: #466083;
-  background: #f4f7ff;
-  font-size: 11px;
+  border: 1px solid #d6e3fa;
+  border-radius: var(--radius);
+  color: var(--ink-soft);
+  background: #f8faff;
+  font-size: 12px;
 }
 
 .statistics-context p {
@@ -1917,13 +1813,12 @@ h2 {
 }
 
 .context-dot {
-  width: 7px;
-  height: 7px;
-  flex: 0 0 7px;
-  margin-top: 4px;
+  width: 6px;
+  height: 6px;
+  flex: 0 0 6px;
+  margin-top: 6px;
   border-radius: 50%;
   background: var(--primary);
-  box-shadow: 0 0 0 3px var(--primary-soft);
 }
 
 .statistics-content {
@@ -1939,11 +1834,10 @@ h2 {
 
 .statistics-field-card {
   min-width: 0;
-  padding: 15px;
+  padding: 14px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: #fff;
-  box-shadow: var(--shadow-sm);
 }
 
 .statistics-field-header {
@@ -1964,7 +1858,7 @@ h2 {
   margin-top: 2px;
   color: var(--ink-soft);
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .statistics-field-badge {
@@ -1973,18 +1867,18 @@ h2 {
   flex: 0 0 auto;
   align-items: center;
   padding: 2px 7px;
-  border: 1px solid #cbd8f7;
+  border: 1px solid var(--action-line);
   border-radius: 999px;
-  color: var(--primary-dark);
+  color: var(--primary);
   background: var(--primary-soft);
-  font-size: 10px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .statistics-field-meta {
   margin: 8px 0 11px;
   color: var(--ink-soft);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .statistics-field-meta span {
@@ -2002,7 +1896,7 @@ h2 {
 }
 
 .distribution-list:focus-visible {
-  outline: 3px solid rgba(36, 70, 196, 0.18);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
   border-radius: 6px;
 }
@@ -2039,13 +1933,13 @@ h2 {
 
 .distribution-measure b {
   color: var(--ink);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .distribution-measure small {
   width: 46px;
   color: var(--ink-soft);
-  font-size: 11px;
+  font-size: 12px;
   text-align: right;
 }
 
@@ -2060,7 +1954,7 @@ h2 {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--primary), #6f92e7);
+  background: #5b86cf;
 }
 
 .distribution-fill--present {
@@ -2073,7 +1967,7 @@ h2 {
 }
 
 .distribution-row--missing .distribution-fill {
-  background: linear-gradient(90deg, #c77819, #e9ae61);
+  background: #d9a441;
 }
 
 .distribution-row--zero {
@@ -2093,7 +1987,7 @@ h2 {
 .distribution-empty {
   margin: 20px 0 8px;
   color: var(--ink-soft);
-  font-size: 11px;
+  font-size: 12px;
   text-align: center;
 }
 
@@ -2104,9 +1998,9 @@ h2 {
   border: 1px solid var(--line);
   border-radius: 7px;
   color: var(--primary);
-  background: var(--surface-muted);
-  font-size: 11px;
-  font-weight: 650;
+  background: var(--surface);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .distribution-toggle:hover {
@@ -2141,7 +2035,7 @@ h2 {
   max-width: 430px;
   margin: 5px 0 0;
   color: var(--ink-soft);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.5;
 }
 
@@ -2169,26 +2063,31 @@ h2 {
 /* Keep every annotation control visible without scrolling in short windows
    (1080p screens at 125% scaling, 1366×768 laptops). */
 @media (min-width: 981px) and (max-height: 800px) {
+  :root {
+    --chip-h: 28px;
+  }
+
   .app-shell {
     grid-template-rows: 50px minmax(0, 1fr);
   }
 
-  .viewer-panel {
-    grid-template-rows: 42px minmax(0, 1fr) 52px;
+  .workspace {
+    gap: 8px;
+    padding: 8px 10px;
   }
 
-  .image-stage {
-    margin: 0 10px;
-    border-radius: var(--radius);
+  .viewer-panel {
+    grid-template-rows: 40px minmax(0, 1fr) 48px;
   }
 
   .sidebar-heading {
-    padding: 10px 12px 8px;
+    min-height: 40px;
+    padding-block: 4px;
   }
 
   .list-tools {
     gap: 6px;
-    padding-bottom: 8px;
+    padding-block: 8px;
   }
 
   .status-banner {
@@ -2221,7 +2120,6 @@ h2 {
   }
 
   .choice-chip span {
-    height: 28px;
     padding: 0 9px;
     font-size: 12.5px;
   }
@@ -2260,6 +2158,10 @@ h2 {
 }
 
 @media (min-width: 981px) and (max-height: 720px) {
+  :root {
+    --chip-h: 26px;
+  }
+
   .app-shell {
     grid-template-rows: 46px minmax(0, 1fr);
   }
@@ -2288,7 +2190,6 @@ h2 {
   }
 
   .choice-chip span {
-    height: 26px;
     padding: 0 8px;
     font-size: 12px;
   }
@@ -2322,14 +2223,27 @@ h2 {
     padding-inline: 12px;
   }
 
+  .topbar-stats {
+    gap: 5px;
+  }
+
   .stat-pill {
-    padding-inline: 10px;
+    gap: 4px;
+    padding-inline: 7px;
   }
 
   .stat-pill b {
-    font-size: 15px;
+    font-size: 14px;
   }
 
+  .topbar-actions .button {
+    padding-inline: 9px;
+  }
+
+  /* 放不下图标时只留文字 */
+  .topbar-actions .app-icon {
+    display: none;
+  }
 }
 
 @media (max-width: 980px) {
@@ -2357,6 +2271,11 @@ h2 {
     display: none;
   }
 
+  /* 侧栏变窄：筛查按钮只留文字，状态下拉框才放得下 */
+  .list-filter-row .app-icon {
+    display: none;
+  }
+
   .workspace {
     grid-template-columns: 220px minmax(0, 1fr);
     grid-template-rows: minmax(520px, 72vh) auto;
@@ -2376,8 +2295,6 @@ h2 {
     grid-column: 1 / -1;
     grid-row: 2;
     max-height: none;
-    border-top: 1px solid var(--line);
-    border-left: 0;
   }
 
   #annotationForm {
@@ -2408,10 +2325,8 @@ h2 {
   }
 
   .image-sidebar {
-    display: grid;
     height: 340px;
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
+    margin-bottom: 10px;
   }
 
   .image-list {
@@ -2430,17 +2345,33 @@ h2 {
   .viewer-panel {
     height: 68vh;
     min-height: 480px;
+    margin-bottom: 10px;
   }
 
   .service-status,
-  .save-shortcut {
+  .save-shortcut,
+  .viewer-footer .app-icon {
     display: none;
+  }
+
+  .viewer-footer,
+  .viewer-footer-actions {
+    gap: 6px;
+  }
+
+  .viewer-footer .button {
+    min-width: 0;
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+
+  .topbar-actions .button {
+    padding-inline: 7px;
   }
 
   .statistics-dialog {
     width: calc(100vw - 16px);
     height: calc(100dvh - 16px);
-    border-radius: 13px;
   }
 
   .statistics-modal-header {
@@ -2453,7 +2384,7 @@ h2 {
   }
 
   .statistics-modal-heading p {
-    font-size: 10px;
+    font-size: 12px;
   }
 
   .statistics-modal-actions .button {

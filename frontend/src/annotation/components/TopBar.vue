@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { useDirectoryBrowserStore } from '@/stores/directoryBrowser'
 import { useDownloadsStore } from '@/stores/downloads'
 import { useGuardsStore } from '@/stores/guards'
@@ -32,7 +33,7 @@ const directoryBrowser = useDirectoryBrowserStore()
     </div>
 
     <div class="topbar-actions">
-      <a class="button button--secondary button--compact shooting-plan-link" href="/shooting-plan" target="_blank" rel="noopener" title="在新标签页生成拍摄计划">拍摄计划 <span aria-hidden="true">↗</span><span class="sr-only">（在新标签页打开）</span></a>
+      <a class="button button--secondary button--compact shooting-plan-link" href="/shooting-plan" target="_blank" rel="noopener" title="在新标签页生成拍摄计划"><AppIcon name="calendar" :size="15" />拍摄计划<span class="sr-only">（在新标签页打开）</span></a>
       <button
         type="button"
         class="button button--secondary button--compact statistics-button"
@@ -44,7 +45,7 @@ const directoryBrowser = useDirectoryBrowserStore()
         :disabled="guards.statisticsDisabled"
         @click="workspace.openStatistics"
       >
-        <span class="statistics-button-icon" aria-hidden="true"></span>
+        <AppIcon name="chart" :size="15" />
         <span>属性统计</span>
       </button>
       <button
@@ -56,7 +57,7 @@ const directoryBrowser = useDirectoryBrowserStore()
         :disabled="guards.downloadDisabled"
         @click="workspace.downloadAnnotatedData"
       >
-        {{ downloads.downloading ? '正在打包…' : '下载已标注数据' }}
+        <AppIcon name="download" :size="15" />{{ downloads.downloading ? '正在打包…' : '下载已标注数据' }}
       </button>
       <button
         type="button"
@@ -68,7 +69,7 @@ const directoryBrowser = useDirectoryBrowserStore()
         :disabled="guards.chooseDataDirDisabled"
         @click="workspace.openDataDirectoryDialog"
       >
-        <span id="chooseDataDirButtonText">{{ directoryBrowser.switchingFolder ? '切换中…' : '切换文件夹' }}</span>
+        <AppIcon name="folder" :size="15" /><span id="chooseDataDirButtonText">{{ directoryBrowser.switchingFolder ? '切换中…' : '切换文件夹' }}</span>
       </button>
       <span class="sr-only" id="folderSwitchStatus" role="status" aria-live="polite">{{ directoryBrowser.switchingFolder ? '正在切换数据文件夹' : '' }}</span>
       <span

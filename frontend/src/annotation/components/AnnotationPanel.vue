@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import AppIcon from '@/components/AppIcon.vue'
 import { annotationVersionBadge } from '@/domain/fields'
 import { useEditorStore } from '@/stores/editor'
 import { useGuardsStore } from '@/stores/guards'
@@ -17,6 +18,11 @@ const bannerClass = computed(() => {
   return type && type !== 'info' ? `status-banner status-banner--${type}` : 'status-banner'
 })
 
+const bannerIcon = computed(() => {
+  if (editor.bannerType === 'success') return 'check'
+  return ['unlabeled', 'warning', 'error'].includes(editor.bannerType) ? 'alert' : 'info'
+})
+
 const saveStateClass = computed(() => {
   const mode = editor.saveStateMode
   return mode ? `save-state save-state--${mode}` : 'save-state'
@@ -28,7 +34,7 @@ const versionText = computed(() => annotationVersionBadge(session.config?.annota
 <template>
   <aside class="annotation-panel" aria-label="属性标注">
     <div id="statusBanner" role="status" aria-live="polite" :class="bannerClass">
-      <span class="status-banner-icon" aria-hidden="true"></span>
+      <AppIcon class="status-banner-icon" :name="bannerIcon" />
       <div>
         <strong id="statusBannerTitle">{{ editor.bannerTitle }}</strong>
         <p id="statusBannerText">{{ editor.bannerText }}</p>

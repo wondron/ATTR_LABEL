@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useDirectoryBrowserStore } from '@/stores/directoryBrowser'
+import AppIcon from '@/components/AppIcon.vue'
 import { useWorkspaceStore } from '@/stores/workspace'
 
 const directoryBrowser = useDirectoryBrowserStore()
@@ -51,7 +52,7 @@ function isCurrentBreadcrumb(index: number): boolean {
           <span class="eyebrow">Linux 服务器目录</span>
           <h2 id="dataDirectoryDialogTitle">选择标注文件夹</h2>
         </div>
-        <button type="button" class="directory-dialog-close" id="cancelDataDirectoryIcon" aria-label="关闭" :disabled="directoryBrowser.busy" @click="workspace.closeDataDirectoryDialog()">×</button>
+        <button type="button" class="directory-dialog-close" id="cancelDataDirectoryIcon" aria-label="关闭" :disabled="directoryBrowser.busy" @click="workspace.closeDataDirectoryDialog()"><AppIcon name="close" :size="18" /></button>
       </div>
       <p id="dataDirectoryDialogHelp">这里浏览的是运行标注服务的 Linux 服务器。单击文件夹可选择，双击或按 Enter 可进入。</p>
 
@@ -85,7 +86,7 @@ function isCurrentBreadcrumb(index: number): boolean {
           </template>
         </nav>
         <button type="button" class="button button--subtle button--compact directory-browser-tool directory-browser-refresh" id="dataDirectoryRefreshButton" title="刷新当前目录" aria-label="刷新当前目录" :disabled="directoryBrowser.busy" @click="workspace.browseDataDirectories(directoryBrowser.browseMode === 'roots' ? null : directoryBrowser.browsePath)">
-          <span aria-hidden="true">↻</span><span class="sr-only">刷新</span>
+          <AppIcon name="refresh" :size="14" /><span class="sr-only">刷新</span>
         </button>
       </div>
 
@@ -114,7 +115,7 @@ function isCurrentBreadcrumb(index: number): boolean {
           <span>正在读取服务器文件夹…</span>
         </div>
         <div class="directory-browser-state" id="dataDirectoryEmpty" :hidden="directoryBrowser.browsingFolder || directoryBrowser.items.length !== 0">
-          <span class="directory-empty-icon" aria-hidden="true">□</span>
+          <span class="directory-empty-icon" aria-hidden="true"><AppIcon name="folder" :size="26" /></span>
           <strong>此文件夹中没有子文件夹</strong>
           <small>仍可直接选择当前文件夹。</small>
         </div>
@@ -134,7 +135,7 @@ function isCurrentBreadcrumb(index: number): boolean {
             @dblclick="workspace.browseDataDirectories(item.path)"
             @keydown="onItemKeydown($event, item.path)"
           >
-            <span class="directory-browser-item-icon" aria-hidden="true"></span>
+            <span class="directory-browser-item-icon" aria-hidden="true"><AppIcon name="folder" /></span>
             <span class="directory-browser-item-copy">
               <strong>{{ item.name }}</strong>
               <small>{{ item.path }}</small>

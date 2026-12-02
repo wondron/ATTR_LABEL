@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { useGuardsStore } from '@/stores/guards'
 import { useImagesStore } from '@/stores/images'
 import { useSelectionStore } from '@/stores/selection'
@@ -26,7 +27,7 @@ const workspace = useWorkspaceStore()
           :disabled="guards.multiSelectToggleDisabled"
           @click="workspace.toggleMultiSelect"
         >
-          {{ selection.active ? '退出多选' : '多选' }}
+          <AppIcon name="list" :size="14" />{{ selection.active ? '退出多选' : '多选' }}
         </button>
       </div>
     </div>

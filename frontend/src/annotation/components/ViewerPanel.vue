@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { useDownloadsStore } from '@/stores/downloads'
 import { useEditorStore } from '@/stores/editor'
 import { useGuardsStore } from '@/stores/guards'
@@ -32,12 +33,12 @@ function onPreviewError(): void {
 
     <div class="image-stage" id="imageStage">
       <div class="empty-view" id="emptyView" :class="{ hidden: editor.emptyViewHidden }">
-        <div class="empty-view-mark" aria-hidden="true"><span></span></div>
+        <div class="empty-view-mark" aria-hidden="true"><AppIcon name="image" :size="26" /></div>
         <strong>从左侧选择一张图像</strong>
         <p>查看图片并编辑右侧的 11 项属性</p>
       </div>
       <div class="viewer-loading" id="viewerLoading" aria-live="polite" :class="{ hidden: editor.viewerLoadingHidden }">
-        <span class="spinner spinner--light" aria-hidden="true"></span>
+        <span class="spinner" aria-hidden="true"></span>
         <span>正在加载图像…</span>
       </div>
       <img
@@ -68,14 +69,14 @@ function onPreviewError(): void {
 
     <div class="viewer-footer">
       <button type="button" class="button button--ghost" id="previousButton" title="上一张（Q）" aria-keyshortcuts="Q" :disabled="guards.previousDisabled" @click="workspace.moveRelative(-1)">
-        <span aria-hidden="true">←</span> 上一张
+        <AppIcon name="left" /> 上一张
       </button>
       <div class="viewer-footer-actions">
-        <button type="button" id="downloadImageButton" class="button button--ghost button--compact" title="下载当前图像的原始文件" :disabled="guards.downloadImageDisabled" :aria-busy="downloads.currentTask === 'current' ? 'true' : 'false'" @click="workspace.downloadCurrentImage">{{ downloads.currentTask === 'current' ? '正在下载…' : '下载当前图像' }}</button>
-        <button type="button" class="button button--danger button--compact" id="deleteImageButton" title="删除当前图像（D）" aria-keyshortcuts="D" :disabled="guards.deleteDisabled" :aria-busy="editor.deleting ? 'true' : 'false'" @click="workspace.deleteCurrentImage">{{ editor.deleting ? '正在删除…' : '删除当前图像' }}</button>
+        <button type="button" id="downloadImageButton" class="button button--ghost button--compact" title="下载当前图像的原始文件" :disabled="guards.downloadImageDisabled" :aria-busy="downloads.currentTask === 'current' ? 'true' : 'false'" @click="workspace.downloadCurrentImage"><AppIcon name="download" :size="15" />{{ downloads.currentTask === 'current' ? '正在下载…' : '下载当前图像' }}</button>
+        <button type="button" class="button button--danger button--compact" id="deleteImageButton" title="删除当前图像（D）" aria-keyshortcuts="D" :disabled="guards.deleteDisabled" :aria-busy="editor.deleting ? 'true' : 'false'" @click="workspace.deleteCurrentImage"><AppIcon name="trash" :size="15" />{{ editor.deleting ? '正在删除…' : '删除当前图像' }}</button>
       </div>
       <button type="button" class="button button--ghost" id="nextButton" title="下一张（W）" aria-keyshortcuts="W" :disabled="guards.nextDisabled" @click="workspace.moveRelative(1)">
-        下一张 <span aria-hidden="true">→</span>
+        下一张 <AppIcon name="right" />
       </button>
     </div>
   </section>

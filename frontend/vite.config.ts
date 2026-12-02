@@ -1,7 +1,7 @@
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
-import { resolveApiTarget, resolveWebPort } from './scripts/api-target'
+import { resolveApiTarget, resolveWebPort } from './scripts/api-target.ts'
 
 const projectDir = fileURLToPath(new URL('..', import.meta.url))
 

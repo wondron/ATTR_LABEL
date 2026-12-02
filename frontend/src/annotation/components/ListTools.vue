@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import AppIcon from '@/components/AppIcon.vue'
 import {
   annotationFilterButtonLabel,
   annotationFilterDefinitions,
@@ -32,7 +33,7 @@ const filterHover = computed(() => annotationFilterHoverText(
 <template>
   <div class="list-tools">
     <label class="search-box" for="imageSearch">
-      <span aria-hidden="true"></span>
+      <AppIcon name="search" :size="15" />
       <input
         id="imageSearch"
         type="search"
@@ -67,7 +68,7 @@ const filterHover = computed(() => annotationFilterHoverText(
         :disabled="guards.openFilterDisabled"
         @click="workspace.openAnnotationFilter"
       >
-        {{ filterButtonLabel }}
+        <AppIcon name="filter" :size="14" />{{ filterButtonLabel }}
       </button>
     </div>
     <div class="annotation-filter-summary" id="annotationFilterSummaryRow" :hidden="!filterCount">
@@ -116,7 +117,7 @@ const filterHover = computed(() => annotationFilterHoverText(
         :aria-busy="downloads.currentTask === 'selection' ? 'true' : 'false'"
         @click="workspace.downloadSelectedImages"
       >
-        {{ downloads.currentTask === 'selection' ? '正在打包…' : '下载所选' }}
+        <AppIcon name="download" :size="14" />{{ downloads.currentTask === 'selection' ? '正在打包…' : '下载所选' }}
       </button>
     </div>
   </div>
@@ -144,14 +145,14 @@ const filterHover = computed(() => annotationFilterHoverText(
 }
 
 #downloadSelectedButton:not(:disabled) {
-  border-color: var(--primary);
-  color: #fff;
-  background: var(--primary);
+  border-color: var(--action-line);
+  color: var(--action-ink);
+  background: var(--action);
 }
 
 #downloadSelectedButton:not(:disabled):hover {
-  border-color: var(--primary-dark);
-  background: var(--primary-dark);
+  border-color: var(--action-line-hover);
+  background: var(--action-hover);
 }
 
 #selectionSummary.selection-summary--over {
