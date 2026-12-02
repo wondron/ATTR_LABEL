@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import datetime
 import json
 import os
 import shutil
@@ -109,7 +110,12 @@ class BackendScriptTests(unittest.TestCase):
         self.assert_exit(started, 0)
         self.assertIn("http://127.0.0.1:9001", started.stdout)
         run = self.captured()
-        self.assertEqual(run["args"], ["--no-browser", "--data-dir", "本次 数据"])
+        log_dir = run["args"][2]
+        self.assertEqual(run["args"], ["--no-browser", "--log-dir", log_dir, "--data-dir", "本次 数据"])
+        self.assertEqual(Path(log_dir).resolve(), self.root / "logs")
+        log_file = self.root / "logs" / f"backend-{datetime.date.today()}.log"
+        self.assertIn("Uvicorn running on", log_file.read_text(encoding="utf-8"))
+        self.assertIn(log_file.name, started.stdout)
         self.assertEqual(Path(run["cwd"]).resolve(), self.root)
         self.assert_uses_current_python()
         pid = (self.root / "logs" / "backend.pid").read_text(encoding="utf-8").strip()
@@ -123,6 +129,24 @@ class BackendScriptTests(unittest.TestCase):
         self.assertFalse((self.root / "logs" / "backend.pid").exists())
         self.assert_exit(self.run_script("status"), 1)
         self.assert_exit(self.run_script("stop"), 0)
+
+    def test_ready_message_written_after_midnight_is_found(self) -> None:
+        """启动途中跨过零点时，就绪信息写在第二天的文件里。"""
+        (self.root / "backend" / "__main__.py").write_text(
+            "import os, sys, time\n"
+            "from pathlib import Path\n"
+            "log_dir = Path(sys.argv[sys.argv.index('--log-dir') + 1])\n"
+            "log_dir.joinpath('backend-9999-12-31.log').write_text(\n"
+            "    f'INFO:     Started server process [{os.getpid()}]\\n'\n"
+            "    'INFO:     Uvicorn running on http://127.0.0.1:9001 (Press CTRL+C to quit)\\n',\n"
+            "    encoding='utf-8')\n"
+            "time.sleep(60)\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        started = self.run_script("start")
+        self.assert_exit(started, 0)
+        self.assertIn("backend-9999-12-31.log", started.stdout)
 
     def test_start_failure_reports_log_and_leaves_no_pid_file(self) -> None:
         completed = self.run_script("start", FAKE_BACKEND_FAILS="1")

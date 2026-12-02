@@ -11,6 +11,9 @@ module.exports = {
       instances: 1,
       // 源码变更由 Vite 热更新处理，不需要 PM2 重启进程。
       watch: false,
+      // 不保存日志文件（PM2 在 Windows 上也识别 /dev/null）；pm2 logs 仍可实时查看。
+      out_file: '/dev/null',
+      error_file: '/dev/null',
       // 端口被占用或配置有误时，重试几次后停在 errored，不无限重启。
       min_uptime: 5000,
       max_restarts: 5,

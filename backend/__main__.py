@@ -14,6 +14,7 @@ import uvicorn
 
 from backend import create_app
 from backend.core.constants import DEFAULT_DATA_DIR, PROJECT_ROOT
+from backend.core.daily_log import redirect_output_to_daily_logs
 from backend.core.runtime_config import die, load_runtime_config, resolve_from_project
 from backend.server import AnnotationServer
 
@@ -39,6 +40,12 @@ def build_arg_parser(
         "--no-browser",
         action="store_true",
         help="启动服务后不自动打开浏览器",
+    )
+    parser.add_argument(
+        "--log-dir",
+        type=Path,
+        default=None,
+        help="把输出按日期写入该目录下的 backend-YYYY-MM-DD.log（默认：输出到终端）",
     )
     return parser
 
@@ -82,6 +89,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if not 1 <= args.port <= 65535:
         parser.error("--port 必须在 1 到 65535 之间。")
+    if args.log_dir is not None:
+        redirect_output_to_daily_logs(resolve_from_project(args.log_dir))
 
     data_dir = _resolve_data_dir(args.data_dir)
     application = create_app(data_dir=data_dir, wait_for_initial_scan=False)

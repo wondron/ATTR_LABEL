@@ -5,7 +5,6 @@ set -euo pipefail
 
 PROJECT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 LOG_DIR="${PROJECT_DIR}/logs"
-LOG_FILE="${LOG_DIR}/backend.log"
 PID_FILE="${LOG_DIR}/backend.pid"
 START_TIMEOUT=60
 STOP_TIMEOUT=10
@@ -132,17 +131,38 @@ running_pid() {
   printf '%s' "${pid}"
 }
 
+# 日志文件名带日期（backend-YYYY-MM-DD.log），按名称排序的最后一个就是最新的。
+latest_log() {
+  local files=("${LOG_DIR}"/backend-*.log)
+  printf '%s' "${files[-1]}"
+}
+
+# 打印本次启动以来的日志：启动当天文件的新增部分，加上启动途中跨过零点后的新文件。
+log_since_start() {
+  local log_file="$1" log_offset="$2" file
+  tail -c "+$((log_offset + 1))" "${log_file}"
+  for file in "${LOG_DIR}"/backend-*.log; do
+    if [[ "${file}" > "${log_file}" ]]; then
+      cat "${file}"
+    fi
+  done
+}
+
 start_backend() {
-  local pid python_bin log_offset deadline new_log job url alive
+  local pid python_bin today log_file log_offset deadline new_log job url alive
   if pid="$(running_pid)"; then
     echo "后端已在运行（PID ${pid}）。更换数据目录或重新加载配置请用 restart。"
     return 0
   fi
 
   python_bin="$(resolve_python)"
-  "${python_bin}" -c 'import sys' >/dev/null 2>&1 || die "找不到 Python：${python_bin}"
+  # 日期由后端使用的 Python 给出，与它写日志时的判断一致（时区相同）。
+  today="$("${python_bin}" -c 'import datetime; print(datetime.date.today())' 2>/dev/null | tr -d '\r')" \
+    || die "找不到 Python：${python_bin}"
+  log_file="${LOG_DIR}/backend-${today}.log"
 
-  local args=(-m backend --no-browser)
+  # 后端自己按日期写日志，跨天时换文件；nohup 的重定向只接住它接管输出之前的报错。
+  local args=(-m backend --no-browser --log-dir "${LOG_DIR}")
   if [[ -n "${1:-}" ]]; then
     args+=(--data-dir "$1")
   fi
@@ -160,12 +180,12 @@ start_backend() {
   fi
 
   mkdir -p "${LOG_DIR}"
-  touch "${LOG_FILE}"
-  log_offset="$(wc -c < "${LOG_FILE}")"
+  touch "${log_file}"
+  log_offset="$(wc -c < "${log_file}")"
 
   cd -- "${PROJECT_DIR}"
   PYTHONUNBUFFERED=1 PYTHONIOENCODING=utf-8 \
-    nohup "${python_bin}" "${args[@]}" >> "${LOG_FILE}" 2>&1 < /dev/null &
+    nohup "${python_bin}" "${args[@]}" >> "${log_file}" 2>&1 < /dev/null &
   job=$!
 
   # 以本次启动写入的日志判断是否就绪：端口被别的进程占用时不会误判为成功。
@@ -174,13 +194,13 @@ start_backend() {
     # 先看进程是否还在，再读日志，避免漏掉退出前写入的报错。
     alive=1
     kill -0 "${job}" 2>/dev/null || alive=0
-    new_log="$(tail -c "+$((log_offset + 1))" "${LOG_FILE}")"
+    new_log="$(log_since_start "${log_file}" "${log_offset}")"
     url="$(sed -nE 's/.*Uvicorn running on ([^ ]+).*/\1/p' <<< "${new_log}")"
     pid="$(sed -nE 's/.*Started server process \[([0-9]+)\].*/\1/p' <<< "${new_log}")"
     if [[ -n "${url}" && -n "${pid}" ]]; then
       echo "${pid}" > "${PID_FILE}"
       echo "后端已启动（PID ${pid}）：${url}"
-      echo "日志：${LOG_FILE}"
+      echo "日志：$(latest_log)"
       return 0
     fi
     if [[ "${alive}" -eq 0 ]]; then
@@ -191,7 +211,7 @@ start_backend() {
     sleep 0.3
   done
   kill "${job}" 2>/dev/null || true
-  echo "错误：后端在 ${START_TIMEOUT} 秒内没有就绪，已结束该进程。日志：${LOG_FILE}" >&2
+  echo "错误：后端在 ${START_TIMEOUT} 秒内没有就绪，已结束该进程。日志：$(latest_log)" >&2
   return 1
 }
 
@@ -222,7 +242,7 @@ stop_backend() {
 show_status() {
   local pid
   if pid="$(running_pid)"; then
-    echo "后端正在运行（PID ${pid}），日志：${LOG_FILE}"
+    echo "后端正在运行（PID ${pid}），日志：$(latest_log)"
   else
     echo "后端未运行。"
     return 1

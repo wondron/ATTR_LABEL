@@ -40,6 +40,8 @@ pm2 restart attr-label-frontend
 pm2 stop attr-label-frontend
 ```
 
+PM2 does not write log files for the frontend; `pm2 logs` only shows output produced while it is running. If the status is `errored`, run `npm run dev` to see the reason.
+
 Source changes are hot-reloaded; restart only after changing `vite.config.ts`, the frontend port or the backend address.
 
 ### Run in the Foreground

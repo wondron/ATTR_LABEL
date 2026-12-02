@@ -46,7 +46,7 @@ npm run build         # 输出到 ../backend/static/（不进 git）；日常标
 
 # 启动 / 部署（前后端分开；Windows 的 .sh 在 Git Bash 中运行）
 # Python 默认使用当前环境，可在 config/config.yaml 中用 CONDA_* 或 PYTHON_BIN 指定（本机开发用 onnxgpu）。
-scripts/backend.sh start [数据目录]    # 另有 stop / restart / status；日志在 logs/backend.log
+scripts/backend.sh start [数据目录]    # 另有 stop / restart / status；日志按日期写入 logs/backend-YYYY-MM-DD.log
 cd frontend && pm2 start ecosystem.config.cjs    # 需先 npm install -g pm2；停止、重启、日志用 pm2 stop/restart/logs attr-label-frontend
 ```
 

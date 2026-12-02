@@ -67,3 +67,8 @@
 
 - 决定：前端用 `domain/format.ts` 的 `isAbsoluteServerPath` 判断绝对路径，接受 `/data`、`D:\label`、`D:/label` 和 `\\主机\共享`，替换原来三处“必须以 / 开头”的检查；能否使用仍由后端按所在系统校验。后端浏览、切换和允许范围的逻辑不变，原本就支持 Windows，只把 `absolute_path_required` 的两句提示改为按所在系统给出示例。“切换文件夹”相关文案去掉“Linux”字样，前端的示例同时给出两种写法。
 - 理由：用户在 Windows 上运行服务，数据目录为 `D:/…` 时前端直接报错，“切换文件夹”完全不能用。旧版文案假定服务只运行在 Linux 上，因此这几处不再逐字沿用。后端返回的路径统一为正斜杠（`D:/label`），用户输入反斜杠后会按返回值回填。
+
+## 2026-12-02 / 收尾 / 后端日志按日期分文件并保留 5 天，前端不保存日志
+
+- 决定：`python -m backend` 增加 `--log-dir`，把标准输出和标准错误写入 `backend-YYYY-MM-DD.log`，跨天后的第一次写入换到新文件（`backend/core/daily_log.py`）；`scripts/backend.sh` 默认传入 `logs/`。不传时仍输出到终端。nohup 的重定向也指向启动当天的文件，用来接住后端接管输出之前的报错。启动和跨天时删除 5 天以前的 `backend-YYYY-MM-DD.log`（保留含当天在内的最近 5 天），其他文件不动；日志内容和格式不变。PM2 配置把前端的 `out_file`、`error_file` 设为 `/dev/null`，不写日志文件，`pm2 logs` 仍可实时查看。
+- 理由：用户要求后端日志按日期分割、保存 5 天，前端不需要保存。shell 的重定向在启动时就固定到一个文件，长期运行的进程只能由自己换文件。不用标准库的 `TimedRotatingFileHandler`：它靠改名切分，Windows 不能给正在写的文件改名，而且只能接管 logging，收不到 `print` 和未捕获的异常。

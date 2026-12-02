@@ -255,7 +255,7 @@ npm run dev
 | `scripts/backend.sh stop` | 停止 |
 | `scripts/backend.sh restart [数据目录]` | 重启；修改 `config/` 下的配置或后端代码后执行 |
 | `scripts/backend.sh status` | 查看是否在运行，未运行时退出码为 1 |
-| `tail -f logs/backend.log` | 查看日志，PID 记录在 `logs/backend.pid` |
+| `tail -f logs/backend-$(date +%F).log` | 查看当天的日志，PID 记录在 `logs/backend.pid` |
 
 前端（`frontend/` 目录）：
 
@@ -264,7 +264,11 @@ npm run dev
 | `pm2 start ecosystem.config.cjs` | 后台启动 |
 | `pm2 stop attr-label-frontend` | 停止 |
 | `pm2 restart attr-label-frontend` | 重启；修改监听地址、端口或 `vite.config.ts` 后执行，改页面源码会自动热更新 |
-| `pm2 list`、`pm2 logs attr-label-frontend` | 查看状态和日志 |
+| `pm2 list`、`pm2 logs attr-label-frontend` | 查看状态、实时查看输出 |
+
+后端日志按日期分文件：`logs/backend-2026-12-02.log`。跨过零点后自动写入新文件，不需要重启；同一天内重启会接着写当天的文件。只保留最近 5 天（含当天），更早的文件在启动或跨天时自动删除。在前台直接运行 `python -m backend` 时仍输出到终端，加 `--log-dir <目录>` 才写文件。
+
+前端不保存日志文件，`pm2 logs` 只显示执行之后的输出。前端状态为 `errored` 时，在 `frontend/` 下运行 `npm run dev` 查看原因，例如端口被占用。
 
 关闭终端或退出 SSH 后，两个服务都会继续运行。机器重启后需要重新启动；Linux 上可用 `pm2 startup` 和 `pm2 save` 让前端随系统启动，后端没有自动启动，异常退出后也不会自动拉起。
 
