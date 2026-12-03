@@ -1153,7 +1153,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     statistics.message = null
     statistics.fields = []
     statistics.showingLoading = true
-    statistics.statusText = '正在汇总属性分布。'
   }
 
   function renderStatisticsMessage(type: 'empty' | 'error', title: string, message: string, retryable: boolean): void {
@@ -1215,20 +1214,31 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }).format(new Date())}`
   }
 
-  async function loadStatistics(): Promise<void> {
+  /**
+   * 重新汇总时保留已有内容，算好后直接替换，免得弹窗闪动、跳回顶部；没有内容时才显示加载提示。
+   * background 用于列表同步触发的更新（至少每 15 秒一次），连按钮也不显示“汇总中…”。
+   */
+  async function loadStatistics(background = false): Promise<void> {
     const statistics = useStatisticsStore()
     const directoryBrowser = useDirectoryBrowserStore()
     if (session.stale || directoryBrowser.switchingFolder || session.directoryGeneration == null) return
-    if (statistics.loading) {
-      statistics.pending = true
+    if (!background) {
+      setStatisticsBusy(true)
+      statistics.statusText = '正在汇总属性分布。'
+      if (!statistics.fields.length) renderStatisticsLoading()
+    }
+    const imageIds = images.filtered.map((item) => imageKey(item))
+    const requestedIds = statistics.requestedIds
+    if (requestedIds) {
+      // 后台更新且范围没变时，在途的结果仍然有效。每次同步都作废它的话，汇总比同步间隔慢就永远显示不出结果
+      const sameScope = requestedIds.length === imageIds.length && requestedIds.every((id, index) => id === imageIds[index])
+      if (!background || !sameScope) statistics.pending = true
       return
     }
     statistics.pending = false
     const sequence = (statistics.sequence += 1)
     const requestedGeneration = session.directoryGeneration
-    const imageIds = images.filtered.map((item) => imageKey(item))
-    setStatisticsBusy(true)
-    renderStatisticsLoading()
+    statistics.requestedIds = imageIds
     try {
       const payload = await postStatistics(imageIds)
       const responseGeneration = parseDirectoryGeneration(payload)
@@ -1250,9 +1260,11 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     } finally {
       if (sequence === statistics.sequence) {
         const refreshPending = statistics.pending
+        const busy = statistics.loading
         statistics.pending = false
+        statistics.requestedIds = null
         setStatisticsBusy(false)
-        if (refreshPending && dialogElement('statisticsDialog')?.open) void loadStatistics()
+        if (refreshPending && dialogElement('statisticsDialog')?.open) void loadStatistics(!busy)
       }
     }
   }
@@ -1262,7 +1274,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     if (directoryBrowser.switchingFolder || session.stale || session.directoryGeneration == null) return
     const dialog = dialogElement('statisticsDialog')
     if (dialog && !dialog.open) dialog.showModal()
-    useStatisticsStore().open = true
+    const statistics = useStatisticsStore()
+    statistics.open = true
+    // 筛选范围可能变了，重新打开时不显示上次的数字
+    statistics.fields = []
     document.body.classList.add('dialog-open')
     void loadStatistics()
   }
@@ -1576,7 +1591,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     applyDeletedImageState,
     reconcileFilteredSelection,
     onImagesSynced: () => {
-      if (useStatisticsStore().open) void loadStatistics()
+      if (useStatisticsStore().open) void loadStatistics(true)
     },
   })
 

@@ -20,7 +20,7 @@
 | --- | --- | --- |
 | D1 | 保留 Python 后端 | 文件监听、原子写入、修订冲突、目录代际、图片完整性校验都有测试覆盖；换成 Node 没有收益，只有回归风险 |
 | D2 | Vue 3（`<script setup lang="ts">`，Composition API）+ Vite + Pinia；TypeScript `strict: true`；禁止 `any` | 任务要求；Pinia 承载跨组件的会话、列表和编辑状态 |
-| D3 | 两个 Vite 入口（多页）：`index.html` 标注台、`shooting-plan.html` 拍摄计划；不用 vue-router | 后端 `/` 和 `/shooting-plan` 两个路由保持不变 |
+| D3 | 三个 Vite 入口（多页）：`index.html` 标注台、`shooting-plan.html` 拍摄计划、`annotation-guide.html` 标注规范；不用 vue-router | 后端 `/` 和 `/shooting-plan` 两个路由保持不变；标注规范在开发服务器为 `/annotation-guide.html`，静态构建为 `/static/annotation-guide.html`，不需要后端路由 |
 | D4 | 构建产物输出到 `backend/static/`，**不进 git**（加入 `.gitignore`）。日常启动不依赖这次构建：由 PM2 运行的 Vite 提供页面。若仍需静态产物，可运行 `./build_frontend.sh` 或 `cd frontend && npm run build` | 仓库只放源码；可选产物在需要时生成。服务器或开发机都需要 Node 才能运行前端；装不了 Node 时的静态复制办法见第 6 节 |
 | D5 | 带内容哈希的资源长期缓存，HTML 不缓存 | 取代旧版的 `?v=` 参数；升级后不必再按 Ctrl+F5 |
 | D6 | 沿用旧版 DOM 结构、元素 id 和 class 名；旧 CSS 原样移植为全局样式 | 外观天然一致；旧测试按 id 取元素，移植成本低 |
@@ -42,6 +42,8 @@ ATTR_LABEL_VUE/
 │   └── static/                     # Vite 构建产物，不进 git，由 build_frontend.sh 生成
 │       ├── index.html
 │       ├── shooting-plan.html
+│       ├── annotation-guide.html
+│       ├── docs/                   # 标注规范和图例的副本，由 annotation-guide.ts 复制
 │       ├── .build-info             # 构建标记：frontend 目录的 git tree 哈希
 │       └── assets/                 # 文件名带内容哈希
 ├── frontend/
@@ -49,12 +51,15 @@ ATTR_LABEL_VUE/
 │   ├── vite.config.ts  tsconfig*.json  eslint.config.*
 │   ├── ecosystem.config.cjs        # PM2 配置，只管理前端
 │   ├── scripts/api-target.ts  write-build-info.mjs  # 从配置读取前端端口、推导 /api 代理目标；postbuild 写 .build-info
+│   ├── scripts/annotation-guide.ts # Vite 插件：给规范页提供 docs/ 下的标注规范和图例
 │   ├── index.html                  # 入口 1：标注台
 │   ├── shooting-plan.html          # 入口 2：拍摄计划
+│   ├── annotation-guide.html       # 入口 3：标注规范
 │   ├── src/
 │   │   ├── annotation/             # main.ts、App.vue、components/
 │   │   ├── shooting-plan/          # main.ts、App.vue、components/
-│   │   ├── components/             # 两个入口共用的组件：AppIcon.vue（内联线性图标）
+│   │   ├── annotation-guide/       # main.ts、App.vue
+│   │   ├── components/             # 入口共用的组件：AppIcon.vue（内联线性图标）
 │   │   ├── api/                    # 类型化接口层（不依赖 Vue）
 │   │   ├── domain/                 # 纯函数业务规则（不依赖 Vue）
 │   │   ├── stores/                 # Pinia
@@ -94,6 +99,7 @@ composables/（SSE、定时器、键盘、Blob 下载）由 App.vue 或 workspac
 | `images.ts` | `imageStatus`、计数、列表合并（`mergeImageItems` 的纯函数版本：输入旧列表、新列表、当前图像、是否有属性筛选、是否有未保存修改，输出新列表与对当前图像的处理） |
 | `format.ts` | 根路径缩写（保留末三级）、百分比、文件夹名、`Content-Disposition` 解析、字节数格式化 |
 | `shootingPlan.ts` | `parseFoods`、`portionLabels`、`estimatePlan` |
+| `markdown.ts` | `renderMarkdown`：把标注规范用到的 Markdown 转成 HTML（旧版没有） |
 
 ### api/
 
@@ -157,18 +163,23 @@ ToastRegion.vue
 import { fileURLToPath, URL } from "node:url";
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
+import { annotationGuide } from "./scripts/annotation-guide.ts";
 import { resolveApiTarget, resolveWebPort } from "./scripts/api-target.ts";
 
 const projectDir = fileURLToPath(new URL("..", import.meta.url));
 
 export default defineConfig(({ command }) => ({
-  plugins: [vue()],
+  plugins: [vue(), annotationGuide(projectDir)],
   base: command === "build" ? "/static/" : "/",
   build: {
     outDir: "../backend/static",
     emptyOutDir: true,
     rollupOptions: {
-      input: { index: "index.html", "shooting-plan": "shooting-plan.html" },
+      input: {
+        index: "index.html",
+        "shooting-plan": "shooting-plan.html",
+        "annotation-guide": "annotation-guide.html",
+      },
     },
   },
   server: {

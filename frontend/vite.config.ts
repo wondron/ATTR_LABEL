@@ -1,18 +1,23 @@
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import { annotationGuide } from './scripts/annotation-guide.ts'
 import { resolveApiTarget, resolveWebPort } from './scripts/api-target.ts'
 
 const projectDir = fileURLToPath(new URL('..', import.meta.url))
 
 export default defineConfig(({ command }) => ({
-  plugins: [vue()],
+  plugins: [vue(), annotationGuide(projectDir)],
   base: command === 'build' ? '/static/' : '/',
   build: {
     outDir: '../backend/static',
     emptyOutDir: true,
     rollupOptions: {
-      input: { index: 'index.html', 'shooting-plan': 'shooting-plan.html' },
+      input: {
+        index: 'index.html',
+        'shooting-plan': 'shooting-plan.html',
+        'annotation-guide': 'annotation-guide.html',
+      },
     },
   },
   server: {

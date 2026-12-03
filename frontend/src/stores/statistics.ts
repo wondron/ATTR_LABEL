@@ -10,7 +10,10 @@ export type StatisticsMessage = {
 }
 
 export const useStatisticsStore = defineStore('statistics', () => {
+  // 打开弹窗或手动刷新时为 true，按钮显示“汇总中…”；后台更新时不变
   const loading = ref(false)
+  // 在途统计请求（包括后台更新）的图像范围，没有请求时为 null；同一时间只发一个
+  const requestedIds = shallowRef<string[] | null>(null)
   const pending = ref(false)
   const open = ref(false)
   const sequence = ref(0)
@@ -34,6 +37,7 @@ export const useStatisticsStore = defineStore('statistics', () => {
 
   function resetView(): void {
     loading.value = false
+    requestedIds.value = null
     pending.value = false
     overviewHidden.value = true
     contextHidden.value = true
@@ -46,6 +50,7 @@ export const useStatisticsStore = defineStore('statistics', () => {
 
   return {
     loading,
+    requestedIds,
     pending,
     open,
     sequence,

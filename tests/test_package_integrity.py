@@ -18,6 +18,7 @@ class LinuxPackageIntegrityTests(unittest.TestCase):
             "scripts/backend.sh",
             "frontend/ecosystem.config.cjs",
             "frontend/scripts/api-target.ts",
+            "frontend/scripts/annotation-guide.ts",
             "verify_package.py",
             "backend/__main__.py",
             "backend/app.py",
@@ -29,6 +30,8 @@ class LinuxPackageIntegrityTests(unittest.TestCase):
             "frontend/package-lock.json",
             "frontend/index.html",
             "frontend/shooting-plan.html",
+            "frontend/annotation-guide.html",
+            "docs/标注规范.md",
             "build_frontend.sh",
             "scripts/check_frontend_build.sh",
         )
