@@ -402,6 +402,8 @@ python scripts/export_dinov3_dataset.py \
   --device-profile ../dinov3_machine/configs/device_profile.json
 ```
 
+运行时显示各阶段的进度条，并逐张打印跳过和警告的原因，最后汇总。进度条写到标准错误，日志写到标准输出：命令末尾加 `> logs/export.log` 可把日志存成文件，终端只留进度条。
+
 把打印的输出目录写入 dinov3_machine 配置的 `data.root`，先运行其 `script/02-checkTrainData.py` 预检，再开始训练。
 
 - 设备型号：具体型号为一体机样本；“未知”为外部设备内腔（`device_model="未知"`，不参与型号与层位训练）；“无”为非一体机样本；“未指定”默认跳过并列入报告。

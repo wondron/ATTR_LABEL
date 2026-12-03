@@ -10,6 +10,9 @@
 第 6 节的规范格式，目录可直接写入 dinov3_machine 配置的 data.root。同时写出 split_summary.json 和
 conversion_report.json（跳过的样本、原因及警告）。源目录只读，不修改任何文件。
 
+运行时显示各阶段的进度条，并逐张打印跳过和警告的原因，最后汇总。进度条写到标准错误，日志写到标准输出：
+命令末尾加 > logs/export.log 可把日志存成文件，终端只留进度条。
+
 字段映射（与 dinov3_machine 的训练语义一致）：
   - 设备型号：具体型号 → is_oven=true，device_model 不变；
     “未知”（其他厂商的一体机）→ 外部设备内腔，is_oven=true，不参与型号与层位训练；
@@ -47,6 +50,7 @@ if str(PACKAGE_ROOT) not in sys.path:
 
 from PIL import Image
 from pydantic import ValidationError
+from tqdm import tqdm
 
 from backend.core.constants import DEVICE_NONE, DEVICE_RACK_RULES, DEVICE_UNKNOWN, IMAGE_SUFFIXES
 from backend.schemas.annotations import AnnotationValues
@@ -94,16 +98,20 @@ class Sample:
 
 @dataclass
 class Report:
+    """登记跳过和警告，同时逐张打印；用 tqdm.write 才不会打乱正在刷新的进度条。"""
+
     skipped: list[dict[str, str]] = field(default_factory=list)
     warnings: list[dict[str, str]] = field(default_factory=list)
 
     def skip(self, relative: str, code: str, detail: str = "") -> None:
         message = SKIP_REASONS[code] + (f"：{detail}" if detail else "")
         self.skipped.append({"image": relative, "code": code, "message": message})
+        tqdm.write(f"[跳过] {relative}：{message}")
 
     def warn(self, relative: str, code: str, detail: str = "") -> None:
         message = WARNING_REASONS[code] + (f"：{detail}" if detail else "")
         self.warnings.append({"image": relative, "code": code, "message": message})
+        tqdm.write(f"[警告] {relative}：{message}")
 
 
 def die(message: str, code: int = 2) -> None:
@@ -279,7 +287,10 @@ def collect_samples(src: Path, args: argparse.Namespace, rules: dict[str, tuple[
                 die(f"--non-oven-dir {a} 与 --external-dir {b} 不能重叠")
 
     images = sorted(
-        (path for path in src.rglob("*") if path.suffix.lower() in IMAGE_SUFFIXES and (path.is_file() or path.is_symlink())),
+        (
+            path for path in tqdm(src.rglob("*"), desc="扫描目录", unit="个")
+            if path.suffix.lower() in IMAGE_SUFFIXES and (path.is_file() or path.is_symlink())
+        ),
         key=lambda path: path.relative_to(src).as_posix(),
     )
     by_sidecar: dict[Path, list[Path]] = defaultdict(list)
@@ -287,7 +298,7 @@ def collect_samples(src: Path, args: argparse.Namespace, rules: dict[str, tuple[
         by_sidecar[image.with_suffix(".json")].append(image)
 
     samples: list[Sample] = []
-    for image in images:
+    for image in tqdm(images, desc="检查标注和图片", unit="张"):
         relative = image.relative_to(src).as_posix()
         sidecar = image.with_suffix(".json")
         if len(by_sidecar[sidecar]) > 1:
@@ -350,9 +361,11 @@ def assign_content_keys(samples: list[Sample]) -> None:
     by_size: dict[int, list[Sample]] = defaultdict(list)
     for sample in samples:
         by_size[sample.image.stat().st_size].append(sample)
-    for items in by_size.values():
-        for sample in items:
-            sample.content_key = "sha256:" + sha256_file(sample.image) if len(items) > 1 else "path:" + sample.relative
+    with tqdm(total=len(samples), desc="查找重复图片", unit="张") as progress:
+        for items in by_size.values():
+            for sample in items:
+                sample.content_key = "sha256:" + sha256_file(sample.image) if len(items) > 1 else "path:" + sample.relative
+                progress.update()
 
 
 def split_counts(total: int, ratios: tuple[float, float, float]) -> list[int]:
@@ -426,7 +439,7 @@ def write_splits(output: Path, splits: dict[str, list[Sample]]) -> None:
     for name, items in splits.items():
         folder = output / name
         folder.mkdir(parents=True)
-        for sample in items:
+        for sample in tqdm(items, desc=f"复制 {name}", unit="张"):
             image_name = sample.output_stem + sample.image.suffix.lower()
             image_target, json_target = folder / image_name, folder / f"{sample.output_stem}.json"
             if image_target.exists() or json_target.exists():
@@ -498,6 +511,9 @@ def main(argv: list[str] | None = None) -> int:
     ratios = (1 - args.val_ratio - args.test_ratio, args.val_ratio, args.test_ratio)
     rules = load_rack_rules(args.device_profile)
 
+    tqdm.write(f"标注数据目录：{src}")
+    tqdm.write(f"训练数据根目录：{dst}")
+    tqdm.write(f"型号配置：{args.device_profile or 'config/labels.json'}（{'、'.join(rules)}）")
     report = Report()
     samples, image_count = collect_samples(src, args, rules, report)
     assign_content_keys(samples)
@@ -515,25 +531,24 @@ def main(argv: list[str] | None = None) -> int:
         return found
 
     skip_examples, warning_examples = examples(report.skipped), examples(report.warnings)
-    print(f"标注数据目录：{src}")
-    print(f"图片 {image_count} 张：转换 {len(samples)} 张，跳过 {len(report.skipped)} 张")
+    tqdm.write(f"\n图片 {image_count} 张：转换 {len(samples)} 张，跳过 {len(report.skipped)} 张")
     for code, count in skipped_by_reason.items():
-        print(f"  跳过 · {SKIP_REASONS[code]}：{count}（例如 {'、'.join(skip_examples[code])}）")
+        tqdm.write(f"  跳过 · {SKIP_REASONS[code]}：{count}（例如 {'、'.join(skip_examples[code])}）")
     for code, count in warnings_by_reason.items():
-        print(f"  警告 · {WARNING_REASONS[code]}：{count}（例如 {'、'.join(warning_examples[code])}）")
+        tqdm.write(f"  警告 · {WARNING_REASONS[code]}：{count}（例如 {'、'.join(warning_examples[code])}）")
     if warnings_by_reason:
-        print("  警告不影响导出；逐张明细写入输出目录的 conversion_report.json")
+        tqdm.write("  警告不影响导出；逐张明细写入输出目录的 conversion_report.json")
     for name in SPLITS:
-        print(f"{name:5s}: {summary[name]['total']} 张，{summary[name]['device_model']}")
+        tqdm.write(f"{name:5s}: {summary[name]['total']} 张，{summary[name]['device_model']}")
     if skipped_by_reason.get("device_unspecified"):
-        print("提示：型号“未指定”的图片待核实，未导出。请在标注台补选具体型号、“未知”（其他厂商的一体机）"
-              "或“无”（不是一体机内部）；没有这两个选项时标注的旧数据，可用 --non-oven-dir / --external-dir "
-              "按目录指定，或用 --unspecified non_oven 全部按非一体机处理。")
+        tqdm.write("提示：型号“未指定”的图片待核实，未导出。请在标注台补选具体型号、“未知”（其他厂商的一体机）"
+                   "或“无”（不是一体机内部）；没有这两个选项时标注的旧数据，可用 --non-oven-dir / --external-dir "
+                   "按目录指定，或用 --unspecified non_oven 全部按非一体机处理。")
     if not samples:
-        print("没有可转换的样本，未生成训练数据。", file=sys.stderr)
+        tqdm.write("没有可转换的样本，未生成训练数据。", file=sys.stderr)
         return 1
     if args.dry_run:
-        print("dry-run：未写入任何文件。")
+        tqdm.write("dry-run：未写入任何文件。")
         return 0
 
     output = choose_output_root(dst, args.date)
@@ -556,7 +571,7 @@ def main(argv: list[str] | None = None) -> int:
     (output / "conversion_report.json").write_text(
         json.dumps(conversion_report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
-    print(f"输出目录：{output}（写入 dinov3_machine 配置的 data.root）")
+    tqdm.write(f"输出目录：{output}（写入 dinov3_machine 配置的 data.root）")
     return 0
 
 

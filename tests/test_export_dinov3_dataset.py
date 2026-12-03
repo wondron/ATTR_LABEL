@@ -180,7 +180,7 @@ class ExportDinov3DatasetTests(unittest.TestCase):
         self.assertFalse(out["待核实/unknown.jpg"][1]["is_oven"])
         self.assertFalse(out["外部/external.jpg"][1]["is_oven"])
 
-        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
             EXPORT.main(["--src", str(self.src), "--dst", str(self.dst), "--non-oven-dir", "随机", "--external-dir", "随机"])
         self.assertEqual(raised.exception.code, 2)
 
@@ -267,6 +267,31 @@ class ExportDinov3DatasetTests(unittest.TestCase):
         messages = {item["image"]: item["message"] for item in self.report()["skipped"]}
         self.assertIn("device_model", messages["u/bad_device.jpg"])
         self.assertEqual(list(self.outputs()), ["u/good.jpg"])
+
+    def test_each_skip_and_warning_is_logged_and_progress_goes_to_stderr(self) -> None:
+        self.labeled("log/good.jpg")
+        self.labeled("log/no_device.jpg", device_model=None)
+        self.image("log/no_json.jpg")
+        self.labeled("log/tray_no_rack.jpg", rack_level=["无"])
+        checking = ["扫描目录", "检查标注和图片", "查找重复图片"]
+        copying = ["复制 train", "复制 val", "复制 test"]
+        for options, stages in ((["--dry-run"], checking), ([], checking + copying)):
+            with self.subTest(options=options):
+                stdout, stderr = io.StringIO(), io.StringIO()
+                with redirect_stdout(stdout), redirect_stderr(stderr):
+                    code = EXPORT.main(["--src", str(self.src), "--dst", str(self.dst), "--date", "20261201", *options])
+                self.assertEqual(code, 0)
+                self.assertEqual(
+                    [line for line in stdout.getvalue().splitlines() if line.startswith("[")],
+                    [
+                        "[跳过] log/no_device.jpg：设备型号未指定（待核实）：请在标注台选择具体型号、“未知”或“无”",
+                        "[跳过] log/no_json.jpg：未标注（没有同名 JSON）",
+                        "[警告] log/tray_no_rack.jpg：附件看得见但层位为“无”，层位不参与训练：附件 烤盘",
+                    ],
+                )
+                for stage in stages:
+                    self.assertIn(f"{stage}: ", stderr.getvalue())
+                    self.assertNotIn(f"{stage}: ", stdout.getvalue())  # 重定向标准输出得到的日志里没有进度条
 
     def test_split_is_seeded_stratified_and_keeps_identical_images_together(self) -> None:
         for index in range(20):
