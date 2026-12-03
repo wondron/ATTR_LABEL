@@ -8,7 +8,7 @@
 
 - Linux 或 Windows
 - Python 3.10 或更高版本（推荐 Python 3.11）
-- Node.js 22 或更高版本（运行前端，以及可选的静态构建；可装进现有 Conda 环境）
+- Node.js 22.18+ 或 24.12+（运行前端，以及可选的静态构建；可装进现有 Conda 环境）
 - PM2（在后台运行前端）：`npm install -g pm2`
 - Bash（运行后端脚本；Windows 请用 Git Bash，不要用 PowerShell 里的 `bash`，它可能是 WSL）
 - 浏览器
@@ -227,7 +227,7 @@ Windows 与 Linux 使用相同的命令；Windows 的后端命令在 Git Bash �
 | `CONDA_BASE_DIR` | 空 | 完全可选的 Conda 安装目录。仅当显式设置了非空 `CONDA_ENV_NAME` 时才需要且必须非空；不是启动前必填项。模板默认不启用 |
 | `CONDA_ENV_NAME` | 空；此时默认使用当前环境（Windows 为 `PATH` 中的 `python`，其他系统为 `python3`） | 完全可选的 Conda 环境名。未设置时不走 Conda 解析，不是启动前必填项。模板默认不启用 |
 | `PYTHON_BIN` | 空，再走当前环境（Windows `python`，其他系统 `python3`） | 可选，直接指定 Python 解释器。若同时显式配置了 `CONDA_*`，`PYTHON_BIN` 仍优先 |
-| `NODE_BIN_DIR` | 空（使用 PATH 或已配置 Conda 环境中的 node） | 可选，指定 Node 可执行文件所在目录，供 `./build_frontend.sh` 使用。PM2 使用 PATH 中的 Node |
+| `NODE_BIN_DIR` | 空（使用 PATH 或已配置 Conda 环境中的 node） | 可选，指定 Node 可执行文件所在目录，供 `./build_frontend.sh` 使用。PM2 不读取该项，见[进程管理](#进程管理) |
 | `LABEL_DATA_DIR` | `10-temp_label` | 启动后端时没有传数据目录参数所使用的目录 |
 | `LABEL_HOST` | `127.0.0.1` | 后端监听地址，默认只监听本机，由前端代理访问 |
 | `LABEL_PORT` | `8577` | 后端端口；前端的 `/api` 代理跟随该端口 |
@@ -268,7 +268,9 @@ npm run dev
 
 后端日志按日期分文件：`logs/backend-2026-12-02.log`。跨过零点后自动写入新文件，不需要重启；同一天内重启会接着写当天的文件。只保留最近 5 天（含当天），更早的文件在启动或跨天时自动删除。在前台直接运行 `python -m backend` 时仍输出到终端，加 `--log-dir <目录>` 才写文件。
 
-前端不保存日志文件，`pm2 logs` 只显示执行之后的输出。前端状态为 `errored` 时，在 `frontend/` 下运行 `npm run dev` 查看原因，例如端口被占用。
+执行 `pm2 start ecosystem.config.cjs` 时，先用当前激活的 Conda 环境中的 Node，没有或版本不符再用全局的（`PATH` 中的 `node`），都不行就报错，不启动。启动后固定使用这个 Node；要换环境，先激活新环境，再执行 `pm2 delete attr-label-frontend` 和 `pm2 start ecosystem.config.cjs`。
+
+前端只保存报错日志（PM2 默认的日志目录），普通输出不保存。状态为 `errored`，或显示 `online` 但页面打不开时，用 `pm2 logs attr-label-frontend --err --lines 50 --nostream` 查看原因，例如端口被占用、换了 Node 后没有重新执行 `npm ci`。
 
 关闭终端或退出 SSH 后，两个服务都会继续运行。机器重启后需要重新启动；Linux 上可用 `pm2 startup` 和 `pm2 save` 让前端随系统启动，后端没有自动启动，异常退出后也不会自动拉起。
 

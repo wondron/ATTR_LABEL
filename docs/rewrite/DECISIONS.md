@@ -72,3 +72,8 @@
 
 - 决定：`python -m backend` 增加 `--log-dir`，把标准输出和标准错误写入 `backend-YYYY-MM-DD.log`，跨天后的第一次写入换到新文件（`backend/core/daily_log.py`）；`scripts/backend.sh` 默认传入 `logs/`。不传时仍输出到终端。nohup 的重定向也指向启动当天的文件，用来接住后端接管输出之前的报错。启动和跨天时删除 5 天以前的 `backend-YYYY-MM-DD.log`（保留含当天在内的最近 5 天），其他文件不动；日志内容和格式不变。PM2 配置把前端的 `out_file`、`error_file` 设为 `/dev/null`，不写日志文件，`pm2 logs` 仍可实时查看。
 - 理由：用户要求后端日志按日期分割、保存 5 天，前端不需要保存。shell 的重定向在启动时就固定到一个文件，长期运行的进程只能由自己换文件。不用标准库的 `TimedRotatingFileHandler`：它靠改名切分，Windows 不能给正在写的文件改名，而且只能接管 logging，收不到 `print` 和未捕获的异常。
+
+## 2026-12-03 / 收尾 / PM2 启动前端时自动选择 Node，并保存报错日志
+
+- 决定：`frontend/ecosystem.config.cjs` 启动时先用当前激活的 Conda 环境（`CONDA_PREFIX`）中的 Node，没有或版本不符再用全局的（`PATH` 中的 `node`），都不行就报错，不启动。版本要求与 `package.json` 的 `engines` 一致。前端的 `error_file` 恢复为 PM2 默认位置，`out_file` 仍为 `/dev/null`；本条取代 2026-12-02「前端不保存日志」中关于报错日志的部分。
+- 理由：用户要求按“当前环境、全局、报错”的顺序选择 Node。服务器的系统 Node 是 18，Vite 8 加载失败，但 PM2 仍显示 `online`，日志又被丢弃，查不到原因。
