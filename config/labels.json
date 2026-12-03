@@ -7,7 +7,8 @@
     {"name": "C9277A", "rack_count": 5, "floor_usable": true},
     {"name": "CQ09-i9", "rack_count": 3, "floor_usable": true},
     {"name": "C87-i7Pro", "rack_count": 5, "floor_usable": true},
-    {"name": "DB677", "rack_count": 2, "floor_usable": false}
+    {"name": "DB677", "rack_count": 2, "floor_usable": false},
+    {"name": "CT7A-C2U", "rack_count": 2, "floor_usable": true}
   ],
   "container_types": [
     "玻璃容器",

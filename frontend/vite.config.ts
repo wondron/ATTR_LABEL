@@ -16,7 +16,7 @@ export default defineConfig(({ command }) => ({
     },
   },
   server: {
-    host: '127.0.0.1',
+    host: '0.0.0.0',
     // 由 PM2 在后台运行时看不到端口变化，被占用就直接报错，不换用其他端口。
     port: command === 'serve' ? resolveWebPort(projectDir) : undefined,
     strictPort: true,
