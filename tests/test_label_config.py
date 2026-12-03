@@ -60,7 +60,8 @@ class LabelConfigTests(unittest.TestCase):
         raw["device_models"].append({"name": "C99X", "rack_count": 7, "floor_usable": False})
         raw["container_types"].append("硅胶容器")
         raw["accessory_types"].append("蒸笼")
-        raw["defaults"] = {"device_model": "C99X", "container_type": ["硅胶容器"], "rack_level": ["7"], "quality": 250}
+        raw["defaults"] = {"device_model": "C99X", "container_type": ["硅胶容器"], "accessory_type": ["烤架", "遮挡"],
+                           "rack_level": ["7"], "quality": 250}
         config = self.load(raw)
         self.assertEqual(config.device_choices[-3:], ("C99X", "未知", "无"))
         self.assertEqual(config.rack_rules["C99X"], (7, False))
@@ -70,6 +71,7 @@ class LabelConfigTests(unittest.TestCase):
         self.assertEqual(config.accessory_options[-2:], ("蒸笼", "遮挡"))  # “遮挡”始终在末尾
         self.assertEqual(config.defaults["device_model"], "C99X")
         self.assertEqual(config.defaults["container_type"], ["硅胶容器"])
+        self.assertEqual(config.defaults["accessory_type"], ["烤架", "遮挡"])  # “遮挡”可以和其他附件同时选
         self.assertEqual(config.defaults["quality"], 250.0)
         self.assertEqual(config.defaults["food_name"], "无")  # 没写的字段用内置默认值
 
@@ -92,7 +94,7 @@ class LabelConfigTests(unittest.TestCase):
             "defaults 中有未知字段": mutated(lambda r: r["defaults"].update(is_oven=True)),
             "defaults.device_model 必须是": mutated(lambda r: r["defaults"].update(device_model="X100")),
             "不在可选项里的值": mutated(lambda r: r["defaults"].update(rack_level=["9"])),
-            "不能与其他值同时选择": mutated(lambda r: r["defaults"].update(accessory_type=["烤盘", "遮挡"])),
+            "不能与其他值同时选择": mutated(lambda r: r["defaults"].update(accessory_type=["无", "遮挡"])),
             "defaults.food_count": mutated(lambda r: r["defaults"].update(food_count=-1)),
             "defaults.quality": mutated(lambda r: r["defaults"].update(quality="重")),
         }

@@ -216,6 +216,7 @@ class ExportDinov3DatasetTests(unittest.TestCase):
             "r/tray_no_rack.jpg": (["烤盘"], ["无"], None, "rack_missing"),
             "r/foil_clear.jpg": (["遮挡"], ["2"], 2, None),  # 附件被锡纸盖住，看得出在第 2 层
             "r/foil_unclear.jpg": (["遮挡"], ["无"], None, None),  # 被盖住，也看不出层位
+            "r/lower_covered.jpg": (["烤架", "遮挡"], ["1", "3"], 3, None),  # 上层烤架看得清，下层附件认不出类型
         }
         for relative, (accessory, rack, _, _) in cases.items():
             self.labeled(relative, container_type=["陶瓷容器"], accessory_type=accessory, rack_level=rack)
@@ -229,6 +230,7 @@ class ExportDinov3DatasetTests(unittest.TestCase):
             with self.subTest(image=relative):
                 self.assertEqual(out[relative][1]["rack_level"], exported)  # 只警告，照常导出
                 self.assertEqual(warned.get(relative), warning)
+        self.assertEqual(out["r/lower_covered.jpg"][1]["accessory_type"], ["烤架", "遮挡"])  # 两项都导出
         self.assertNotIn("r/table.jpg", warned)
         self.assertEqual(report["warnings_by_reason"], {"rack_without_accessory": 1, "rack_missing": 1})
         self.assertIn("警告 · 附件为“无”却选了层位", output)

@@ -1,6 +1,6 @@
 """标注选项配置：具体型号、容器、附件类别和各字段默认值，读取自 config/labels.json。
 
-容器、附件、层位的“无”，附件的“遮挡”，以及型号的“未知”“无”带有固定的互斥规则和训练语义，
+容器、附件、层位的“无”，附件的“遮挡”，以及型号的“未知”“无”带有固定的互斥规则或训练语义，
 由代码追加，不写在配置文件中。层位选项按型号的最大层数生成。修改配置后需重启服务生效。
 """
 
@@ -213,7 +213,6 @@ def _check_default(key: str, value: Any, options: dict[str, tuple[str, ...]], fa
     invalid = [item for item in value if item not in allowed]
     if invalid:
         fail(f"defaults.{key} 中有不在可选项里的值 {invalid}")
-    exclusive = {NONE_OPTION, ACCESSORY_OCCLUDED} if key == "accessory_type" else {NONE_OPTION}
-    if len(value) > 1 and exclusive & set(value):
-        fail(f"defaults.{key} 中的 {sorted(exclusive & set(value))} 不能与其他值同时选择")
+    if len(value) > 1 and NONE_OPTION in value:  # “遮挡”可以和其他附件同时选择
+        fail(f"defaults.{key} 中的“{NONE_OPTION}”不能与其他值同时选择")
     return list(dict.fromkeys(value))

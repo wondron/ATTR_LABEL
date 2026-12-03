@@ -480,12 +480,12 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   function handleChoiceChange(field: 'container_type' | 'accessory_type' | 'rack_level', value: string, checked: boolean): void {
-    const exclusive = field === 'accessory_type' ? ['无', '遮挡'] : ['无']
+    // 只有“无”与其他选项互斥；附件的“遮挡”可以和看得清的附件同时选（见 DECISIONS.md）
     let selected = [...editor.draft[field]]
-    if (checked && exclusive.includes(value)) {
-      selected = [value]
+    if (checked && value === '无') {
+      selected = ['无']
     } else if (checked) {
-      selected = selected.filter((item) => !exclusive.includes(item))
+      selected = selected.filter((item) => item !== '无')
       if (!selected.includes(value)) selected.push(value)
     } else {
       selected = selected.filter((item) => item !== value)

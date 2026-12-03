@@ -37,6 +37,10 @@ function typeRecipe(current: MountedApp, value: string): void {
   input.dispatchEvent(new Event('input', { bubbles: true }))
 }
 
+function accessoryChoices(current: MountedApp): HTMLInputElement[] {
+  return [...current.get('accessoryChoices').querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
+}
+
 function dispatchLeave(): Event {
   const leave = new Event('beforeunload', { bubbles: false, cancelable: true })
   window.dispatchEvent(leave)
@@ -115,6 +119,39 @@ for (const [field, inputId, errorId, label] of [
     expect(app.requests.filter((request) => request.method === 'PUT')).toHaveLength(1)
   })
 }
+
+test('the covered accessory option combines with visible accessories, and only “无” stays exclusive', async () => {
+  app = await createSelectedApp([
+    annotatedImage('two-layers.jpg', { food_name: '鸡翅', rack_level: ['1', '3'] }),
+    image('next.jpg'),
+  ])
+  for (const [value, expected] of [
+    ['烤架', ['烤架']], // 勾选具体附件会取消默认的“无”
+    ['遮挡', ['烤架', '遮挡']], // 上层烤架看得清，下层附件被盖住、认不出类型
+    ['烤盘', ['烤架', '烤盘', '遮挡']],
+    ['无', ['无']],
+    ['遮挡', ['遮挡']],
+    ['烤盘', ['烤盘', '遮挡']], // 上层认不出，下层烤盘看得清
+    ['烤盘', ['遮挡']],
+    ['遮挡', ['无']], // 全部取消时勾回“无”
+    ['遮挡', ['遮挡']],
+    ['烤架', ['烤架', '遮挡']],
+  ] as const) {
+    const choice = accessoryChoices(app).find((input) => input.value === value)
+    expect(choice, `missing choice ${value}`).toBeTruthy()
+    choice?.click()
+    await settle()
+    expect(accessoryChoices(app).filter((input) => input.checked).map((input) => input.value)).toEqual(expected)
+  }
+  app.get('saveButton').click()
+  await settle()
+  const saved = putBodies(app).at(-1)
+  expect(new Set(saved?.accessory_type as string[])).toEqual(new Set(['烤架', '遮挡']))
+  expect(saved?.rack_level).toEqual(['1', '3'])
+  await app.select('next.jpg')
+  await app.select('two-layers.jpg')
+  expect(accessoryChoices(app).filter((input) => input.checked).map((input) => input.value)).toEqual(['烤架', '遮挡'])
+})
 
 test('recipe names load legacy defaults, save trimmed edits and cleared defaults, and stay with their image', async () => {
   app = await createSelectedApp([
