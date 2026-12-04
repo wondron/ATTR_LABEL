@@ -25,8 +25,10 @@ conversion_report.json（跳过的样本、原因及警告）。源目录只读�
     训练时只监督列出的附件（含“遮挡”），未列出的不参与。
   - 层位只识别最上层：多选时取最大的层号（0 = 底板层），["无"] → null。所选层位超出该型号的层数，
     或该型号不能放底板却选了 0 时，默认跳过该样本（见 --rack-mismatch）。
-  - 层位指附件所在的层（0 = 附件平放在底板上），没有附件时为“无”。附件为“无”却选了层位、附件看得见
-    却没选层位时只警告、照常导出，规则与 dinov3_machine 的入库检查相同。
+  - 层位指附件所在的层（0 = 附件平放在底板上），没有附件时为“无”。转轴烤叉、旋转烤串只看是否出现，
+    判定层位时不算附件：只有它们时层位为“无”，和其他附件同时出现时按其他附件判定。没有附件（或只有
+    转轴烤叉、旋转烤串）却选了层位、附件看得见却没选层位时只警告、照常导出，规则与 dinov3_machine 的
+    入库检查相同。
 划分方式与 dinov3_machine 的 script/01-genTrainData.py 相同：按类别分层，内容相同的图片绑定到同一划分。
 """
 
@@ -58,6 +60,7 @@ from backend.schemas.annotations import AnnotationValues
 
 NONE = "无"
 OCCLUDED = "遮挡"
+RACK_EXEMPT_ACCESSORIES = frozenset({"转轴烤叉", "旋转烤串"})  # 装在转轴上、不插搁架：只看是否出现，判定层位时不算附件
 EXTERNAL_DEVICE = DEVICE_UNKNOWN  # dinov3_machine 把“未知”识别为外部设备内腔
 SPLITS = ("train", "val", "test")
 # dinov3_machine 训练时读取的图片格式；其余格式（如 GIF）OpenCV 不一定能解码。
@@ -80,7 +83,7 @@ SKIP_REASONS = {
 WARNING_REASONS = {
     "rack_ignored": "非一体机或其他厂商设备标了层位，已忽略",
     "rack_unlabeled": "层位与设备型号不匹配，层位不参与训练",
-    "rack_without_accessory": "附件为“无”却选了层位（层位指附件所在的层，没有附件时应为“无”）",
+    "rack_without_accessory": "附件为“无”或只有转轴烤叉、旋转烤串，却选了层位（层位指附件所在的层，这时应为“无”）",
     "rack_missing": "附件看得见但层位为“无”，层位不参与训练",
 }
 
@@ -258,11 +261,14 @@ def build_label(
         else:
             label["rack_level"] = max(levels)  # 只识别最上层
     if scene == "oven":
-        # 层位指附件所在的层；“遮挡”也算有附件（被盖住时看得出层位就标，看不出可以留“无”）
-        if levels and not label["accessory_type"]:
-            report.warn(relative, "rack_without_accessory", f"层位 {'、'.join(map(str, levels))}")
-        elif not levels and any(name != OCCLUDED for name in label["accessory_type"]):
-            report.warn(relative, "rack_missing", f"附件 {'、'.join(label['accessory_type'])}")
+        # 层位指附件所在的层；“遮挡”也算有附件（被盖住时看得出层位就标，看不出可以留“无”）；
+        # 转轴烤叉、旋转烤串不算：只有它们时层位为“无”，和其他附件同时出现时按其他附件判定
+        accessories = "、".join(label["accessory_type"]) or NONE
+        on_rack = [name for name in label["accessory_type"] if name not in RACK_EXEMPT_ACCESSORIES]
+        if levels and not on_rack:
+            report.warn(relative, "rack_without_accessory", f"附件 {accessories}，层位 {'、'.join(map(str, levels))}")
+        elif not levels and any(name != OCCLUDED for name in on_rack):
+            report.warn(relative, "rack_missing", f"附件 {accessories}")
     return label
 
 

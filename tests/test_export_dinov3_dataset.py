@@ -225,6 +225,13 @@ class ExportDinov3DatasetTests(unittest.TestCase):
             "r/foil_clear.jpg": (["遮挡"], ["2"], 2, None),  # 附件被锡纸盖住，看得出在第 2 层
             "r/foil_unclear.jpg": (["遮挡"], ["无"], None, None),  # 被盖住，也看不出层位
             "r/lower_covered.jpg": (["烤架", "遮挡"], ["1", "3"], 3, None),  # 上层烤架看得清，下层附件认不出类型
+            # 转轴烤叉、旋转烤串只看是否出现，判定层位时不算附件
+            "r/fork_only.jpg": (["转轴烤叉"], ["无"], None, None),
+            "r/fork_and_skewer.jpg": (["转轴烤叉", "旋转烤串"], ["无"], None, None),
+            "r/skewer_with_rack.jpg": (["旋转烤串"], ["2"], 2, "rack_without_accessory"),
+            "r/fork_and_tray.jpg": (["转轴烤叉", "烤盘"], ["1"], 1, None),  # 层位按其他附件判定
+            "r/fork_and_tray_no_rack.jpg": (["转轴烤叉", "烤盘"], ["无"], None, "rack_missing"),
+            "r/skewer_and_covered.jpg": (["旋转烤串", "遮挡"], ["无"], None, None),
         }
         for relative, (accessory, rack, _, _) in cases.items():
             self.labeled(relative, container_type=["陶瓷容器"], accessory_type=accessory, rack_level=rack)
@@ -239,9 +246,10 @@ class ExportDinov3DatasetTests(unittest.TestCase):
                 self.assertEqual(out[relative][1]["rack_level"], exported)  # 只警告，照常导出
                 self.assertEqual(warned.get(relative), warning)
         self.assertEqual(out["r/lower_covered.jpg"][1]["accessory_type"], ["烤架", "遮挡"])  # 两项都导出
+        self.assertEqual(set(out["r/fork_and_tray.jpg"][1]["accessory_type"]), {"转轴烤叉", "烤盘"})  # 转轴类照常导出
         self.assertNotIn("r/table.jpg", warned)
-        self.assertEqual(report["warnings_by_reason"], {"rack_without_accessory": 1, "rack_missing": 1})
-        self.assertIn("警告 · 附件为“无”却选了层位", output)
+        self.assertEqual(report["warnings_by_reason"], {"rack_without_accessory": 2, "rack_missing": 2})
+        self.assertIn("警告 · 附件为“无”或只有转轴烤叉、旋转烤串，却选了层位", output)
 
     def test_unusable_files_are_reported_and_source_is_untouched(self) -> None:
         self.image("u/no_json.jpg")
