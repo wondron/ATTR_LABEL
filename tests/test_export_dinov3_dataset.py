@@ -91,7 +91,7 @@ class ExportDinov3DatasetTests(unittest.TestCase):
                      container_type=["铝箔纸"], rack_level=["1", "3"])
         self.labeled("b/floor.jpg", device_model="CQ09-i9", food_name="无", accessory_type=["烤盘"],
                      container_type=["陶瓷容器"], rack_level=["0"])
-        self.labeled("b/empty.jpg", device_model="DB677", food_name="无", accessory_type=["无"],
+        self.labeled("b/empty.jpg", device_model="CT7A-C2U", food_name="无", accessory_type=["无"],
                      container_type=["无"], rack_level=["无"])
         self.labeled("b/food_occluded.jpg", food_name="遮挡", accessory_type=["烤架"], rack_level=["2"])
         # 旧版写法由标注台的解析器规范化：层位“底板层”、容器别名“铝箔”
@@ -186,25 +186,33 @@ class ExportDinov3DatasetTests(unittest.TestCase):
 
     def test_rack_levels_must_match_the_device(self) -> None:
         self.labeled("c9277a_ok.jpg", device_model="C9277A", rack_level=["2"])
-        self.labeled("db677_floor.jpg", device_model="DB677", rack_level=["0", "2"])
+        self.labeled("ct7a_floor.jpg", device_model="CT7A-C2U", rack_level=["0", "2"])
+        self.labeled("ct7a_high.jpg", device_model="CT7A-C2U", rack_level=["3"])
         self.labeled("cq09_high.jpg", device_model="CQ09-i9", rack_level=["4"])
         self.labeled("c9277a_top.jpg", device_model="C9277A", rack_level=["5"])
 
         self.run_export(date="20261201")
-        self.assertEqual(self.skipped_codes("20261201"), {"db677_floor.jpg": "rack_mismatch", "cq09_high.jpg": "rack_mismatch"})
-        self.assertEqual(self.outputs("20261201")["c9277a_top.jpg"][1]["rack_level"], 5)
+        self.assertEqual(self.skipped_codes("20261201"), {"ct7a_high.jpg": "rack_mismatch", "cq09_high.jpg": "rack_mismatch"})
+        out = self.outputs("20261201")
+        self.assertEqual(out["c9277a_top.jpg"][1]["rack_level"], 5)
+        self.assertEqual(out["ct7a_floor.jpg"][1]["rack_level"], 2)
 
         self.run_export("--rack-mismatch", "unlabel", date="20261202")
         out = self.outputs("20261202")
-        self.assertIsNone(out["db677_floor.jpg"][1]["rack_level"])
+        self.assertIsNone(out["ct7a_high.jpg"][1]["rack_level"])
         self.assertEqual(len(self.report("20261202")["warnings"]), 2)
 
+        # labels.json 中的型号都能放底板；不能放底板的情况用 --device-profile 检查
         profile = self.dst.parent / "device_profile.json"
-        profile.write_text(json.dumps({"_说明": "只配置一个型号", "C9277A": {"rack_count": 3, "floor_usable": True}}), encoding="utf-8")
+        profile.write_text(json.dumps({
+            "_说明": "没有 CQ09-i9",
+            "C9277A": {"rack_count": 3, "floor_usable": True},
+            "CT7A-C2U": {"rack_count": 3, "floor_usable": False},
+        }), encoding="utf-8")
         self.run_export("--device-profile", str(profile), date="20261203")
         self.assertEqual(
             self.skipped_codes("20261203"),
-            {"db677_floor.jpg": "unknown_device", "cq09_high.jpg": "unknown_device", "c9277a_top.jpg": "rack_mismatch"},
+            {"ct7a_floor.jpg": "rack_mismatch", "cq09_high.jpg": "unknown_device", "c9277a_top.jpg": "rack_mismatch"},
         )
 
     def test_rack_is_the_accessory_level_and_inconsistencies_are_only_warned(self) -> None:

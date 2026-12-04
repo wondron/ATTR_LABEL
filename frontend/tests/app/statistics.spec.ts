@@ -18,7 +18,7 @@ test('statistics use the applied attribute, filename, and status filter intersec
   app = await createApp([
     annotatedImage('alpha-a.jpg', { food_name: '包子', device_model: 'C9277A' }),
     annotatedImage('alpha-b.jpg', { food_name: '无', device_model: 'C9277A' }),
-    annotatedImage('alpha-c.jpg', { food_name: '鸡蛋', device_model: 'DB677' }),
+    annotatedImage('alpha-c.jpg', { food_name: '鸡蛋', device_model: 'CT7A-C2U' }),
     annotatedImage('beta-a.jpg', { food_name: '包子', device_model: 'C9277A' }),
     image('alpha-new.jpg'),
   ])

@@ -29,8 +29,8 @@ class LabelConfigTests(unittest.TestCase):
         return load_label_config(self.path)
 
     def test_default_config_keeps_previous_constants(self) -> None:
-        self.assertEqual(constants.DEVICE_MODELS, ("C9277A", "CQ09-i9", "C87-i7Pro", "DB677", "CT7A-C2U"))
-        self.assertEqual(constants.DEVICE_CHOICES, ("C9277A", "CQ09-i9", "C87-i7Pro", "DB677", "CT7A-C2U", "未知", "无"))
+        self.assertEqual(constants.DEVICE_MODELS, ("C9277A", "CQ09-i9", "C87-i7Pro", "CT7A-C2U"))
+        self.assertEqual(constants.DEVICE_CHOICES, ("C9277A", "CQ09-i9", "C87-i7Pro", "CT7A-C2U", "未知", "无"))
         self.assertEqual(
             constants.CONTAINER_TYPES,
             ("无", "玻璃容器", "塑料容器", "陶瓷容器", "泡沫容器", "金属容器", "木质/竹制容器", "纸质容器", "珐琅锅", "保鲜膜", "铝箔纸"),
@@ -43,8 +43,7 @@ class LabelConfigTests(unittest.TestCase):
         self.assertEqual(constants.RACK_LEVELS, ("无", "0", "1", "2", "3", "4", "5"))
         self.assertEqual(
             constants.DEVICE_RACK_RULES,
-            {"C9277A": (5, True), "CQ09-i9": (3, True), "C87-i7Pro": (5, True), "DB677": (2, False),
-             "CT7A-C2U": (2, True)},
+            {"C9277A": (5, True), "CQ09-i9": (3, True), "C87-i7Pro": (5, True), "CT7A-C2U": (2, True)},
         )
         defaults = {field["name"]: field["default"] for field in constants.FIELD_DEFINITIONS}
         self.assertEqual(defaults, {

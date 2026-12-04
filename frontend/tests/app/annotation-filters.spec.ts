@@ -138,7 +138,7 @@ test('all eleven attribute filters combine with AND, checkbox choices use OR, an
     annotatedImage('alpha-1.jpg', matching),
     annotatedImage('alpha-2.jpg', { ...matching, container_type: ['陶瓷容器'] }),
     annotatedImage('beta-1.jpg', matching),
-    annotatedImage('alpha-wrong.jpg', { ...matching, device_model: 'DB677' }),
+    annotatedImage('alpha-wrong.jpg', { ...matching, device_model: 'CT7A-C2U' }),
     annotatedImage('alpha-wrong-recipe.jpg', { ...matching, recipe_name: '蒸蛋糕' }),
     annotatedImage('alpha-wrong-main-food.jpg', { ...matching, main_food_quality: 40 }),
     annotatedImage('alpha-wrong-water.jpg', { ...matching, water_quality: 80 }),
