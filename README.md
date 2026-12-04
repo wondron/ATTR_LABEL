@@ -415,18 +415,37 @@ python scripts/fill_missing_fields.py /标注数据目录 --write    # 写入
 
 ## 导出 dinov3_machine 训练数据
 
-`scripts/export_dinov3_dataset.py` 把已保存的标注转换成 dinov3_machine 的训练数据：生成 `<输出根目录>/<YYYYMMDD>/{train,val,test}`，每张图片旁边一个同名 JSON（dinov3_machine 的规范格式），另附 `split_summary.json` 和 `conversion_report.json`（跳过的样本、原因及警告）。源目录只读，同日重复导出会另建目录。在仓库根目录、已按 `requirements.txt` 安装依赖的 Python 环境中运行：
+`scripts/export_dinov3_dataset.py` 把已保存的标注转换成 dinov3_machine 的训练数据：生成 `<输出根目录>/<YYYYMMDD>/{train,val,test}`，每张图片旁边一个同名 JSON（dinov3_machine 的规范格式），另附 `split_summary.json` 和 `conversion_report.json`（跳过的样本、原因及警告）。源目录只读，同日重复导出会另建目录。在仓库根目录、已按 `requirements.txt` 安装依赖的 Python 环境中运行；示例假定 `dinov3_machine` 与本仓库在同一级目录。先预览，确认后再导出：
 
 ```bash
+# 1. 预览：不写训练数据，日志存到 logs/export.log，终端只留进度条
+mkdir -p logs
 python scripts/export_dinov3_dataset.py \
-  --src /data/06-多属性/00-dataset \
+  --src /标注数据目录 \
   --dst ../dinov3_machine/data/01-train_data \
-  --device-profile ../dinov3_machine/configs/device_profile.json
+  --device-profile ../dinov3_machine/configs/device_profile.json \
+  --dry-run > logs/export.log
+
+# 2. 看末尾的汇总，再按目录统计因没填型号而跳过的图片
+tail -n 25 logs/export.log
+grep '^\[跳过\].*型号未指定' logs/export.log | cut -d/ -f1,2 | sort | uniq -c
+
+# 3. 没有问题，去掉 --dry-run 再运行一次，正式导出
 ```
 
-运行时显示各阶段的进度条，并逐张打印跳过和警告的原因，最后汇总。进度条写到标准错误，日志写到标准输出：命令末尾加 `> logs/export.log` 可把日志存成文件，终端只留进度条。
+运行时显示各阶段的进度条，并逐张打印跳过和警告的原因，最后汇总。进度条写到标准错误，日志写到标准输出，不加 `> logs/export.log` 时都显示在终端。
 
-把打印的输出目录写入 dinov3_machine 配置的 `data.root`，先运行其 `script/02-checkTrainData.py` 预检，再开始训练。
+正式导出前核对：
+
+- **型号只看 JSON 里的 `device_model`，不看文件夹名。** 放在某个型号的文件夹里、但没填型号的图片同样会跳过。
+- **非一体机（“无”）不能是 0 张。** 训练集全是一体机内部的图片时，模型学不会判断“不是一体机”，训练只警告、不报错。非一体机图片没填型号时，用下面的 `--non-oven-dir` 按目录补充；目录里混有其他厂商的一体机时，先在标注台标成“未知”，否则会被当成非一体机。
+- **各型号的张数。** 训练时各内腔组被抽到的概率相等，图片很少的型号会反复使用同几张图，容易过拟合，指标也不可靠。
+- **“设备型号不在型号配置表中”。** 该型号在 `labels.json` 中有、在 `--device-profile` 中没有，它的图片会全部跳过，先补上型号配置。
+- 图片和 JSON 要在同一个文件夹且同名；JSON 中的 `image_root` 与实际路径不一致没有影响。
+
+导出完成后会打印输出目录，把它写入 dinov3_machine 配置的 `data.root`，再做预检和训练，步骤见该仓库 README 的“从标注到部署”。
+
+转换规则：
 
 - 设备型号：具体型号为一体机样本；“未知”为外部设备内腔（`device_model="未知"`，不参与型号与层位训练）；“无”为非一体机样本；“未指定”默认跳过并列入报告。
 - 没有“未知”“无”可选时标注的旧数据，可按目录补充型号为空的图片：非一体机所在目录用 `--non-oven-dir`，外部厂商设备用 `--external-dir`（均可重复）；确认全部是非一体机时可用 `--unspecified non_oven`。目录规则只作用于型号为空的图片，标注里已选的值优先。
