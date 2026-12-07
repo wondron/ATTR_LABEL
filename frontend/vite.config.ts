@@ -3,11 +3,12 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { annotationGuide } from './scripts/annotation-guide.ts'
 import { resolveApiTarget, resolveWebPort } from './scripts/api-target.ts'
+import { trafficMonitor } from './scripts/traffic-monitor.ts'
 
 const projectDir = fileURLToPath(new URL('..', import.meta.url))
 
 export default defineConfig(({ command }) => ({
-  plugins: [vue(), annotationGuide(projectDir)],
+  plugins: [vue(), annotationGuide(projectDir), trafficMonitor()],
   base: command === 'build' ? '/static/' : '/',
   build: {
     outDir: '../backend/static',

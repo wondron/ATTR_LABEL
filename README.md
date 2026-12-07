@@ -19,7 +19,7 @@
 
 ```bash
 cd /项目实际路径/label_mulAtti
-chmod +x build_frontend.sh scripts/backend.sh
+chmod +x build_frontend.sh scripts/backend.sh scripts/monitor.sh
 cp -n config/config.example.yaml config/config.yaml
 
 # 编辑 config/config.yaml，按需填写本机数据目录等。不要提交 config/config.yaml。
@@ -108,6 +108,12 @@ scripts/backend.sh start /实际/标注数据目录
 ```bash
 cd frontend
 pm2 start ecosystem.config.cjs
+```
+
+启动资源监控（在仓库根目录），每分钟记录一次服务器和前后端的资源占用，卡顿时用来查原因，见[资源监控](#资源监控)：
+
+```bash
+scripts/monitor.sh start
 ```
 
 浏览器打开 `http://127.0.0.1:5173/` 即可标注（端口可用 `LABEL_WEB_PORT` 修改）。页面中的 `/api` 请求由前端代理到后端（默认 `127.0.0.1:8577`）。先启动哪一个都可以；后端未启动时页面能打开，但接口会返回 502。
@@ -272,7 +278,9 @@ npm run dev
 
 前端只保存报错日志（PM2 默认的日志目录），普通输出不保存。状态为 `errored`，或显示 `online` 但页面打不开时，用 `pm2 logs attr-label-frontend --err --lines 50 --nostream` 查看原因，例如端口被占用、换了 Node 后没有重新执行 `npm ci`。
 
-关闭终端或退出 SSH 后，两个服务都会继续运行。机器重启后需要重新启动；Linux 上可用 `pm2 startup` 和 `pm2 save` 让前端随系统启动，后端没有自动启动，异常退出后也不会自动拉起。
+资源监控（仓库根目录）用 `scripts/monitor.sh start`、`stop`、`restart`、`status` 管理，见[资源监控](#资源监控)。
+
+关闭终端或退出 SSH 后，两个服务和资源监控都会继续运行。机器重启后需要重新启动；Linux 上可用 `pm2 startup` 和 `pm2 save` 让前端随系统启动，后端和资源监控没有自动启动，异常退出后也不会自动拉起。
 
 更新代码后（`npm ci` 会替换前端正在使用的文件，先停前端）：
 
@@ -280,6 +288,7 @@ npm run dev
 git pull
 python3 -m pip install -r requirements.txt
 scripts/backend.sh restart
+scripts/monitor.sh restart
 cd frontend
 pm2 stop attr-label-frontend
 npm ci
@@ -299,6 +308,46 @@ curl -fsS http://127.0.0.1:8577/api/v1/health
 ```bash
 ss -ltnp | grep -E ':5173|:8577'
 ```
+
+## 资源监控
+
+页面卡顿时用资源监控查原因：它每分钟记录一次服务器、后端和前端的 CPU、内存、磁盘、网速和响应时间。它是独立于前后端的第三个进程，三者互不影响，先启动哪个都可以；后端卡死或退出时它照常记录。
+
+| 命令（仓库根目录） | 作用 |
+| --- | --- |
+| `scripts/monitor.sh start` | 用 nohup 在后台启动；Python 与后端相同，需要 `requirements.txt` 中的 psutil |
+| `scripts/monitor.sh stop` | 停止 |
+| `scripts/monitor.sh restart` | 重启；修改端口配置或更新代码后执行 |
+| `scripts/monitor.sh status` | 查看是否在运行和最新的记录文件，未运行时退出码为 1 |
+| `python scripts/resource_monitor.py --once --interval 5` | 统计 5 秒后把一组打印到终端，不写文件，临时看一眼 |
+
+记录按天分文件夹、按小时分文件，例如 `logs/monitor/2026-12-06/20.log` 是 12 月 6 日 20 点这一小时的记录，每到整分钟追加一组。只保留最近 10 天（含当天），更早的日期文件夹在跨天时自动删除。PID 记录在 `logs/monitor.pid`；监控自身的启动信息和出错原因写在 `logs/monitor.out`，每次启动时清空。
+
+每组 6 行，都以记录时间开头。记录时间是整分钟；监控晚了 2 秒以上才采到数据时写实际时刻（例如 `20:41:03`），这本身说明服务器很卡：
+
+```text
+2026-12-06 20:41:00 服务器  CPU 23.5%（8 核，最忙核心 61.0%，iowait 2.1%，steal 0.0%）  负载 1.20 0.90 0.80  内存 61.2%（可用 5.8 GB，共 15.5 GB）  交换 0.0%（换入 0 B/s，换出 0 B/s）
+2026-12-06 20:41:00 服务器  磁盘 读 1.2 MB/s 写 300.5 KB/s（最忙 sda 12.0%）  网络 eth0 收 2.1 MB/s（17.6 Mbit/s） 发 15.3 MB/s（128.3 Mbit/s）  本机回环 8.2 MB/s
+2026-12-06 20:41:00 后端  PID 1234  CPU 12.0%  内存 180.2 MB  线程 12  句柄 35  磁盘 读 0 B/s 写 1.0 KB/s  网络 收 12.0 KB/s 发 8.1 MB/s  请求 340  进行中 3  响应 15 ms
+2026-12-06 20:41:00 前端  PID 2345（含子进程 1 个）  CPU 1.0%  内存 95.3 MB  线程 11  句柄 40  磁盘 读 0 B/s 写 0 B/s  网络 收 20.0 KB/s 发 8.2 MB/s  请求 350  进行中 4  连接 12  客户端 3  响应 2.6 ms
+2026-12-06 20:41:00 CPU 前五  95.0% python3[777] train.py  12.0% python3[1234] -m backend  1.0% node[2345] vite.js  …
+2026-12-06 20:41:00 内存前五  2.1 GB java[999]  180.2 MB python3[1234] -m backend  …
+```
+
+CPU、读写速率、网速和请求数是这一分钟的平均值或合计，其余是记录时的值。各项含义：
+
+- **服务器 CPU**：全部核心的平均占用。“最忙核心”接近 100% 而总体不高，通常是某个单线程程序占满了一个核心；iowait 高说明在等磁盘；steal 高（云服务器）说明宿主机把算力分给了别的虚拟机。iowait 和 steal 只有 Linux 有。
+- **负载**：1、5、15 分钟内平均等着运行的进程数，长时间超过核心数就会卡。Windows 没有这一项。
+- **内存、交换**：已用比例。换入、换出（只有 Linux 有）持续不为 0，说明内存不够、正在用磁盘顶替，这时会明显变慢。
+- **磁盘**：整台服务器的读写速率；“最忙”是繁忙时间占比最高的一块盘，接近 100% 说明磁盘跟不上（只有 Linux 有）。
+- **网络**：有流量的网卡（最多 3 块），括号里换算成 Mbit/s，便于与购买的带宽比较。“本机回环”是本机进程之间的流量，主要是前端转发给后端的请求，不占外网带宽。
+- **后端、前端**：进程的 CPU 以占满一个核心为 100%，多线程可以超过 100%；前端包括 Vite 的子进程（esbuild）。后端主要在一个线程里处理请求，CPU 接近 100% 时请求就要排队。“句柄”在 Linux 上是打开的文件和网络连接数。“磁盘”是这个进程实际读写磁盘的量；Windows 上显示为“I/O”，还包括网络和设备的读写。
+- **网络、请求、进行中、连接、客户端**：系统不提供按进程统计的网速，这几项由前端在程序里计数。前端一行是浏览器与前端之间的流量，后端一行是前端转发给后端的部分，监控自己的访问不计在内；“进行中”包括实时更新的长连接，每个打开的页面一个；“客户端”是来源 IP 的个数，大致就是正在使用的电脑数。前端更新到含此功能的代码后，要重启一次前端（`pm2 restart attr-label-frontend`）才有这几项，之前显示“未知”。
+- **响应**：监控访问后端健康检查和前端统计接口所用的时间，直接反映卡不卡；失败时写出原因，例如“连接被拒绝”（没启动）、“超时”（卡住了）。
+- **CPU 前五、内存前五**：整台服务器上占用最多的进程，用来发现本程序以外的原因；Python、Node 等进程后面写出脚本名或模块名。
+- **统计 N 秒**：出现在服务器第一行末尾，表示这一组实际统计的时长与 60 秒相差较多，通常是监控刚启动，或者监控自己被拖慢了，后者本身就说明服务器很卡。
+
+监控与后端、前端要用同一个账号运行，才能读到它们的进程信息。后端按 `scripts/backend.sh` 写的 `logs/backend.pid` 找，找不到时按 `LABEL_PORT` 找监听该端口的进程；前端按 `LABEL_WEB_PORT` 找。修改这两个端口后执行 `scripts/monitor.sh restart`。使用静态构建、由后端直接提供页面时没有前端进程，前后端的网速和请求数显示“未知”，其余照常。
 
 ## 数据筛查
 
