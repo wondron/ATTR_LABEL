@@ -154,10 +154,10 @@ export function validateDraft(draft: AnnotationDraft, options: FieldOptions): Va
   return errors
 }
 
-export function carriedNames(source: Partial<Record<string, unknown>> | AnnotationDraft | null | undefined): {
-  food_name: string
-  recipe_name: string
-} {
+/** “保存并带入下一张”带到下一张的字段：食物名称、菜谱名称和设备型号。 */
+export type CarriedValues = Pick<AnnotationDraft, 'food_name' | 'recipe_name' | 'device_model'>
+
+export function carriedNames(source: Partial<Record<string, unknown>> | AnnotationDraft | null | undefined): CarriedValues {
   const values = normaliseAnnotations(source as Partial<Record<string, unknown>> | null)
-  return { food_name: values.food_name, recipe_name: values.recipe_name }
+  return { food_name: values.food_name, recipe_name: values.recipe_name, device_model: values.device_model }
 }

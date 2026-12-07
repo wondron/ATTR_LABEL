@@ -119,10 +119,12 @@ describe('validateDraft', () => {
 })
 
 describe('carriedNames', () => {
-  it('returns normalised food and recipe names', () => {
-    expect(carriedNames({ food_name: ' 包子 ', recipe_name: '' })).toEqual({
+  it('returns normalised food and recipe names and the device model, nothing else', () => {
+    expect(carriedNames({ food_name: ' 包子 ', recipe_name: '', device_model: ' C9277A ', food_count: 3 })).toEqual({
       food_name: '包子',
       recipe_name: '无',
+      device_model: 'C9277A',
     })
+    expect(carriedNames({ food_name: '包子' }).device_model).toBe(null)
   })
 })

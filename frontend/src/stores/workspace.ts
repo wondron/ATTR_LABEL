@@ -16,6 +16,7 @@ import {
   serialiseAnnotations,
   validateDraft,
   type AnnotationDraft,
+  type CarriedValues,
 } from '@/domain/annotations'
 import {
   annotationFilterDefinitions,
@@ -76,6 +77,14 @@ function errorDetail(error: ApiError): Record<string, unknown> | null {
 }
 
 const ABSOLUTE_PATH_HINT = '请输入服务器上的绝对路径，例如 /data/label 或 D:\\label。'
+
+/** “保存并带入下一张”带入的字段，按表单顺序；其余属性不带入。 */
+const CARRIED_FIELDS = ['food_name', 'recipe_name', 'device_model'] as const satisfies ReadonlyArray<keyof CarriedValues>
+const CARRIED_LABELS: Record<keyof CarriedValues, string> = {
+  food_name: '食物名称',
+  recipe_name: '菜谱名称',
+  device_model: '设备型号',
+}
 
 export const useWorkspaceStore = defineStore('workspace', () => {
   const session = useSessionStore()
@@ -525,10 +534,21 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
   }
 
-  function applyCarriedNames(
-    names: { food_name: string; recipe_name: string },
-    targetId: string,
-  ): void {
+  /** 列举字段：一项原样，两项用“和”，三项起前面用顿号。 */
+  function joinLabels(labels: string[]): string {
+    if (labels.length <= 1) return labels.join('')
+    return `${labels.slice(0, -1).join('、')}和${labels[labels.length - 1]}`
+  }
+
+  /** 标题里的类别：食物名称、菜谱名称合称“名称”，设备型号单列。 */
+  function carriedCategory(fields: Array<keyof CarriedValues>): string {
+    const parts: string[] = []
+    if (fields.some((field) => field !== 'device_model')) parts.push('名称')
+    if (fields.includes('device_model')) parts.push('设备型号')
+    return parts.join('和')
+  }
+
+  function applyCarriedNames(names: CarriedValues, targetId: string): void {
     if (
       !editor.currentImage
       || imageKey(editor.currentImage) !== imageKey(targetId)
@@ -537,33 +557,31 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       || editor.saving
     ) return
     const defaults = createEmptyAnnotations(session.config)
-    const filled: string[] = []
-    const kept: string[] = []
+    const filled: Array<keyof CarriedValues> = []
+    const kept: Array<keyof CarriedValues> = []
     const next = { ...editor.draft }
-    for (const [field, label] of [
-      ['food_name', '食物名称'],
-      ['recipe_name', '菜谱名称'],
-    ] as const) {
+    for (const field of CARRIED_FIELDS) {
       const value = names[field]
       if (!value || value === defaults[field]) continue
       if (next[field] === defaults[field]) {
         next[field] = value
-        filled.push(label)
+        filled.push(field)
       } else if (next[field] !== value) {
-        kept.push(label)
+        kept.push(field)
       }
     }
+    const labels = (fields: Array<keyof CarriedValues>) => joinLabels(fields.map((field) => CARRIED_LABELS[field]))
     if (filled.length) {
       editor.draft = next
       markDirty()
       editor.setBanner(
         'draft',
-        '已带入名称',
-        `已从上一张带入${filled.join('和')}，核对其余属性后保存。`,
+        `已带入${carriedCategory(filled)}`,
+        `已从上一张带入${labels(filled)}，核对其余属性后保存。`,
       )
     }
     if (kept.length) {
-      toasts.show('保留已有名称', `这张已有${kept.join('和')}，未用上一张的值覆盖。`, 'info')
+      toasts.show(`保留已有${carriedCategory(kept)}`, `这张已有${labels(kept)}，未用上一张的值覆盖。`, 'info')
     }
   }
 

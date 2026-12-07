@@ -37,6 +37,12 @@ function typeRecipe(current: MountedApp, value: string): void {
   input.dispatchEvent(new Event('input', { bubbles: true }))
 }
 
+function chooseDevice(current: MountedApp, value: string): void {
+  const select = current.get('deviceModelSelect') as HTMLSelectElement
+  select.value = value
+  select.dispatchEvent(new Event('change', { bubbles: true }))
+}
+
 function accessoryChoices(current: MountedApp): HTMLInputElement[] {
   return [...current.get('accessoryChoices').querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
 }
@@ -211,6 +217,60 @@ test('R saves, moves next, and carries food and recipe names into the next image
   expect(app.selected()).toBe('第三张.jpg')
   expect((app.get('foodNameInput') as HTMLInputElement).value).toBe('鸡翅')
   expect((app.get('recipeNameInput') as HTMLInputElement).value).toBe('奥尔良烤翅')
+})
+
+test('R also carries the device model, but no other attribute', async () => {
+  app = await createSelectedApp([image('第一张.jpg'), image('第二张.jpg')])
+  app.edit('鸡翅')
+  typeRecipe(app, '奥尔良烤翅')
+  chooseDevice(app, 'C9277A')
+  const count = app.get('foodCountInput') as HTMLInputElement
+  count.value = '6'
+  count.dispatchEvent(new Event('input', { bubbles: true }))
+  await settle()
+  app.key('r')
+  await settle()
+  expect(putBodies(app).map((body) => [body.id, body.device_model, body.food_count])).toEqual([
+    ['第一张.jpg', 'C9277A', 6],
+  ])
+  expect(app.selected()).toBe('第二张.jpg')
+  expect((app.get('deviceModelSelect') as HTMLSelectElement).value).toBe('C9277A')
+  expect((app.get('foodCountInput') as HTMLInputElement).value).toBe('')
+  expect(app.get('statusBannerTitle').textContent).toBe('已带入名称和设备型号')
+  expect(app.get('statusBannerText').textContent).toBe('已从上一张带入食物名称、菜谱名称和设备型号，核对其余属性后保存。')
+})
+
+test('the device model fills an empty model even when the next image already has its names', async () => {
+  app = await createSelectedApp([
+    image('第一张.jpg'),
+    annotatedImage('第二张.jpg', { food_name: '鸡翅', recipe_name: '奥尔良烤翅' }),
+  ])
+  app.edit('鸡翅')
+  typeRecipe(app, '奥尔良烤翅')
+  chooseDevice(app, 'CQ09-i9')
+  app.get('saveCarryButton').click()
+  await settle()
+  expect(app.selected()).toBe('第二张.jpg')
+  expect((app.get('deviceModelSelect') as HTMLSelectElement).value).toBe('CQ09-i9')
+  expect(app.get('statusBannerTitle').textContent).toBe('已带入设备型号')
+  expect(app.get('toastRegion').textContent).not.toMatch(/保留已有/)
+})
+
+test('a device model the next image already has is kept', async () => {
+  app = await createSelectedApp([
+    image('第一张.jpg'),
+    annotatedImage('第二张.jpg', { food_name: '土豆', device_model: 'CT7A-C2U' }),
+  ])
+  app.edit('鸡翅')
+  chooseDevice(app, 'C9277A')
+  app.get('saveCarryButton').click()
+  await settle()
+  expect(app.selected()).toBe('第二张.jpg')
+  expect((app.get('foodNameInput') as HTMLInputElement).value).toBe('土豆')
+  expect((app.get('deviceModelSelect') as HTMLSelectElement).value).toBe('CT7A-C2U')
+  expect(app.get('toastRegion').textContent).toMatch(/保留已有名称和设备型号/)
+  expect(app.get('toastRegion').textContent).toMatch(/这张已有食物名称和设备型号，未用上一张的值覆盖。/)
+  expect(putBodies(app)).toHaveLength(1)
 })
 
 test('carried names only fill default fields and never overwrite names the next image already has', async () => {

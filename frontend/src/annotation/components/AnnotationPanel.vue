@@ -51,7 +51,7 @@ const versionText = computed(() => annotationVersionBadge(session.config?.annota
       <div class="save-buttons">
         <button type="button" class="button button--secondary" id="saveButton" title="快捷键 Ctrl / ⌘ + S" aria-keyshortcuts="Control+S Meta+S" :disabled="guards.saveDisabled" @click="workspace.saveAnnotation(false)">保存</button>
         <button type="button" class="button button--primary" id="saveNextButton" title="快捷键 E" aria-keyshortcuts="E" :disabled="guards.saveNextDisabled" @click="workspace.saveAnnotation(true)">保存并下一张<kbd class="button-key" aria-hidden="true">E</kbd></button>
-        <button type="button" class="button button--carry" id="saveCarryButton" title="保存后进入下一张，并把本张的食物名称和菜谱名称带入下一张；下一张已有名称时保留原值。快捷键 R" aria-keyshortcuts="R" :disabled="guards.saveCarryDisabled" @click="workspace.saveAnnotation(true, { carryNames: true })">保存并带入下一张<kbd class="button-key" aria-hidden="true">R</kbd></button>
+        <button type="button" class="button button--carry" id="saveCarryButton" title="保存后进入下一张，并把本张的食物名称、菜谱名称和设备型号带入下一张；下一张已有值时保留原值。快捷键 R" aria-keyshortcuts="R" :disabled="guards.saveCarryDisabled" @click="workspace.saveAnnotation(true, { carryNames: true })">保存并带入下一张<kbd class="button-key" aria-hidden="true">R</kbd></button>
       </div>
       <div class="save-shortcut" title="另有：Ctrl / ⌘ + Enter 保存并下一张，Alt + ← / → 翻页，Esc 恢复适应窗口">
         <span><kbd>Q</kbd>上一张</span>
