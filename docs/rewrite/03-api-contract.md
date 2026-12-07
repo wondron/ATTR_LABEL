@@ -191,6 +191,7 @@ export interface SelectDirectoryResponse {
 | `POST /data-directory/select` | 请求头 `X-Requested-With`；`SelectDirectoryRequest` | `SelectDirectoryResponse` | 403 `directory_switch_forbidden` / `data_directory_not_allowed`；409 `directory_switch_busy` / `data_directory_changed`；400 `absolute_path_required` / `invalid_data_directory` |
 | `GET /shooting-plan/config` | — | `ShootingPlanConfig`（第 5 节） | — |
 | `POST /shooting-plan` | `ShootingPlanRequest` | `ShootingPlanResponse` | 422 `invalid_shooting_plan` 或校验数组 |
+| `GET /monitor` | 可选 `hours`：1（默认）、6 或 24 | `MonitorSummary`（第 8 节） | 422 `invalid_monitor_hours` |
 
 说明：`POST /data-directory/select` 在请求体缺失时返回 409 `frontend_version_mismatch`，新前端总会发送请求体，不会遇到。
 
@@ -264,3 +265,28 @@ export interface ShootingPlanResponse {
 | `shared_annotation`、`image_not_found`、`delete_failed` | 按 `detail.image_exists`、`detail.annotation_exists` 更新本地状态（04 §10） |
 | `no_annotated_data` | 导出：信息级提示，不是错误（04 §14） |
 | 目录浏览与切换的各错误码 | 显示在切换文件夹弹窗的错误区（04 §13） |
+
+## 8. 资源监控
+
+`GET /api/v1/monitor?hours=1|6|24` 读取资源监控（`scripts/resource_monitor.py`）写在 `logs/monitor/YYYY-MM-DD/HH.jsonl` 的记录，每分钟一组。不带 `directory_generation`，不创建标注会话，响应 `Cache-Control: no-store`。资源监控页（`/monitor`）只调用这一个接口。
+
+```ts
+interface MonitorSummary {
+  now: string;                     // 服务器本地时间，如 "2026-12-07T10:30:20"，不带时区
+  hours: 1 | 6 | 24;
+  latest: MonitorRecord | null;    // 最新的一组，不限于所选范围（监控停了也能看到最后一次记录）；从未记录过为 null
+  network_interface: string | null; // 范围内收发总量最大的网卡，network_* 序列就是它的
+  series: {                        // 所选范围内的各组，按时间排列，各数组等长；取不到的值为 null
+    time: string[];
+    backend_failed: boolean[];     // 后端健康检查没有响应
+    frontend_failed: boolean[];
+    // 以下为数值序列：server_cpu、server_busiest_core、server_iowait、server_steal、server_load（1 分钟）、
+    // server_memory、server_swap_in、server_swap_out、disk_read、disk_write、disk_busy、network_received、
+    // network_sent、backend_* 与 frontend_* 的 cpu、memory、response（毫秒）、requests、received、sent，
+    // 以及 frontend_clients
+    [name: string]: (number | null)[] | string[] | boolean[];
+  };
+}
+```
+
+`MonitorRecord` 是监控写入的一组原样，完整类型见 `frontend/src/api/types.ts`：`time`、`interval`、`elapsed`（秒），`server`、`backend`、`frontend`、`top_cpu`、`top_memory` 五项；某一项统计出错时该项为 `{ error: string }`。百分比为 0–100（进程 CPU 以占满一个核心为 100），速率为字节/秒。

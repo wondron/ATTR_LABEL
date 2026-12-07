@@ -24,6 +24,7 @@ from backend.api.session import (
 )
 from backend.core.constants import DEFAULT_DATA_DIR, STATIC_DIR
 from backend.repositories.annotation_repository import AnnotationRepository
+from backend.services.monitor_records import MONITOR_DIR
 from backend.services.watcher import DirectorySyncService
 
 
@@ -44,9 +45,11 @@ async def disable_ui_asset_cache(
     elif (
         path == "/"
         or path == "/shooting-plan"
+        or path == "/monitor"
         or path.startswith("/static/")
         or path.startswith("/api/v1/shooting-plan")
         or path == "/api/v1/data-directories"
+        or path == "/api/v1/monitor"
     ):
         response.headers["Cache-Control"] = "no-store, max-age=0"
         response.headers["Pragma"] = "no-cache"
@@ -60,6 +63,7 @@ def create_app(
     allowed_data_roots: tuple[str | Path, ...] | None = None,
     wait_for_initial_scan: bool = True,
     static_dir: str | Path | None = None,
+    monitor_dir: str | Path | None = None,
 ) -> FastAPI:
     resolved_static_dir = Path(static_dir) if static_dir is not None else STATIC_DIR
     initial_repository = AnnotationRepository(data_dir or DEFAULT_DATA_DIR)
@@ -101,6 +105,8 @@ def create_app(
     app.state.shared_directories = shared_directories
     app.state.data_mutation_lock = asyncio.Lock()
     app.state.static_dir = Path(resolved_static_dir)
+    # 资源监控（scripts/monitor.sh）写记录的目录
+    app.state.monitor_dir = Path(monitor_dir) if monitor_dir is not None else MONITOR_DIR
 
     app.middleware("http")(bind_client_directory_session)
     app.middleware("http")(disable_ui_asset_cache)

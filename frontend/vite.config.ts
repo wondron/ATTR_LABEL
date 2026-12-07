@@ -18,6 +18,7 @@ export default defineConfig(({ command }) => ({
         index: 'index.html',
         'shooting-plan': 'shooting-plan.html',
         'annotation-guide': 'annotation-guide.html',
+        monitor: 'monitor.html',
       },
     },
   },

@@ -6,7 +6,8 @@
     scripts/monitor.sh start
 
 记录写入 logs/monitor/日期/小时.log（如 logs/monitor/2026-12-06/20.log）：每天一个文件夹，每小时一个
-文件，每分钟追加一组；只保留最近 10 天（含当天）。各项的含义见 README「资源监控」。
+文件，每分钟追加一组；只保留最近 10 天（含当天）。各项的含义见 README「资源监控」。同一组的数值另写一行
+JSON 到同名的 .jsonl 文件，后端的 /api/v1/monitor 读取它们，在资源监控页面（/monitor）显示。
 
 临时看一眼当前情况（统计 5 秒后打印到终端，不写文件）：
 
@@ -21,6 +22,7 @@ from __future__ import annotations
 import argparse
 import http.client
 import json
+import math
 import os
 import re
 import shutil
@@ -33,7 +35,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any, NamedTuple, TypeVar
 
 try:
     import psutil
@@ -376,6 +378,12 @@ class Snapshot:
     traffic: Traffic | None
 
 
+class Record(NamedTuple):
+    moment: datetime
+    lines: list[str]  # 写入 HH.log 的文本
+    metrics: dict[str, Any] | None  # 写入 HH.jsonl 的数值；采集出错时为 None
+
+
 class Monitor:
     def __init__(self, targets: Targets, *, interval: int = INTERVAL, pid_file: Path = BACKEND_PID_FILE) -> None:
         self.targets = targets
@@ -400,7 +408,7 @@ class Monitor:
             backend, frontend, backend_probe, frontend_probe, traffic,
         )
 
-    def record(self, scheduled: float | None = None) -> tuple[datetime, list[str]] | None:
+    def record(self, scheduled: float | None = None) -> Record | None:
         """采样一次，返回与上一次之间的一组记录；第一次只建立基线，返回 None。
 
         scheduled 是计划采样的时刻（整分钟）。实际时刻与它相差不到 STAMP_SLACK 秒时记作计划时刻：
@@ -414,7 +422,8 @@ class Monitor:
         if scheduled is not None and abs(stamp - scheduled) < STAMP_SLACK:
             stamp = scheduled
         moment = datetime.fromtimestamp(round(stamp))
-        return moment, format_record(previous, current, self.interval, self.targets, moment)
+        metrics = collect_metrics(previous, current, self.interval, self.targets, moment)
+        return Record(moment, format_lines(metrics, moment), metrics)
 
 
 # ---------------------------------------------------------------- 格式
@@ -478,82 +487,143 @@ def cpu_share(before: Any, after: Any) -> CpuShare:
     return CpuShare(busy, share("iowait"), share("steal"))
 
 
-def server_load(before: SystemSample, after: SystemSample, elapsed: float, interval: int) -> str:
+NIC_LIMIT = 5  # 记录里最多保留几块有流量的网卡；文本只写前 3 块
+
+
+def server_metrics(before: SystemSample, after: SystemSample, elapsed: float) -> dict[str, Any]:
+    """服务器这一组的数值：百分比为 0–100，速率为字节/秒，取不到的项为 None。"""
     cpu = cpu_share(before.cpu, after.cpu)
-    details = [f"{len(after.cores)} 核"]
+    busiest = None
     if len(after.cores) > 1 and len(before.cores) == len(after.cores):
         busiest = max(cpu_share(old, new).busy for old, new in zip(before.cores, after.cores))
-        details.append(f"最忙核心 {busiest:.1f}%")
-    if cpu.iowait is not None:
-        details.append(f"iowait {cpu.iowait:.1f}%")
-    if cpu.steal is not None:
-        details.append(f"steal {cpu.steal:.1f}%")
-    parts = [f"CPU {cpu.busy:.1f}%{_paren(details)}"]
-    if after.load is not None:
-        parts.append("负载 " + " ".join(f"{value:.2f}" for value in after.load))
-    memory = after.memory
-    parts.append(f"内存 {memory.percent:.1f}%（可用 {size(memory.available)}，共 {size(memory.total)}）")
-    swap = after.swap
-    if swap is not None and swap.total:
-        paging = []
-        if IS_LINUX and before.swap is not None:  # 只有 Linux 统计换页
-            paging.append(f"换入 {rate(_grow(before.swap.sin, swap.sin) / elapsed)}")
-            paging.append(f"换出 {rate(_grow(before.swap.sout, swap.sout) / elapsed)}")
-        parts.append(f"交换 {swap.percent:.1f}%{_paren(paging)}")
-    if abs(elapsed - interval) > max(5.0, interval * 0.1):
-        parts.append(f"统计 {elapsed:.0f} 秒")  # 进程被拖慢、刚启动或系统休眠过
-    return "  ".join(parts)
-
-
-def _nic_text(name: str, before: Any, after: Any, elapsed: float) -> tuple[float, str]:
-    received = _grow(before.bytes_recv, after.bytes_recv) / elapsed
-    sent = _grow(before.bytes_sent, after.bytes_sent) / elapsed
-    details = []
-    errors = _grow(before.errin, after.errin) + _grow(before.errout, after.errout)
-    drops = _grow(before.dropin, after.dropin) + _grow(before.dropout, after.dropout)
-    if errors:
-        details.append(f"错误 {errors:.0f}")
-    if drops:
-        details.append(f"丢包 {drops:.0f}")
-    text = f"{name} 收 {rate(received)}{bits(received)} 发 {rate(sent)}{bits(sent)}{_paren(details)}"
-    return received + sent, text
-
-
-def server_io(before: SystemSample, after: SystemSample, elapsed: float) -> str:
-    parts = []
+    swap = None
+    if after.swap is not None and after.swap.total:
+        paging = IS_LINUX and before.swap is not None  # 只有 Linux 统计换页
+        swap = {
+            "percent": after.swap.percent,
+            "in": _grow(before.swap.sin, after.swap.sin) / elapsed if paging else None,
+            "out": _grow(before.swap.sout, after.swap.sout) / elapsed if paging else None,
+        }
+    disk = None
     if before.disk is not None and after.disk is not None:
-        read = _grow(before.disk.read_bytes, after.disk.read_bytes) / elapsed
-        write = _grow(before.disk.write_bytes, after.disk.write_bytes) / elapsed
-        text = f"磁盘 读 {rate(read)} 写 {rate(write)}"
         busy = [
             (min(100.0, _grow(before.disk_busy[name], value) / (elapsed * 1000) * 100), name)
             for name, value in after.disk_busy.items()
             if name in before.disk_busy
         ]
+        busiest_disk = None
         if busy:
             share, name = max(busy)
-            text += f"（最忙 {name} {share:.1f}%）"
-        parts.append(text)
+            busiest_disk = {"name": name, "percent": share}
+        disk = {
+            "read": _grow(before.disk.read_bytes, after.disk.read_bytes) / elapsed,
+            "write": _grow(before.disk.write_bytes, after.disk.write_bytes) / elapsed,
+            "busiest": busiest_disk,
+        }
     nics = sorted(
         (
-            _nic_text(name, before.nics[name], counters, elapsed)
+            _nic_metrics(name, before.nics[name], counters, elapsed)
             for name, counters in after.nics.items()
             if name in before.nics and name not in after.loopbacks
         ),
-        key=lambda item: item[0],
+        key=lambda nic: nic["received"] + nic["sent"],
         reverse=True,
     )
-    busy_nics = [text for total, text in nics if total > 0][:3]
-    parts.append("网络 " + ("；".join(busy_nics) if busy_nics else "无流量"))
     loopback = [
         _grow(before.nics[name].bytes_sent, after.nics[name].bytes_sent) / elapsed
         for name in after.loopbacks
         # Windows 不统计回环流量，计数一直是 0，不显示
         if name in before.nics and after.nics[name].bytes_sent
     ]
-    if loopback:
-        parts.append(f"本机回环 {rate(sum(loopback))}")
+    return {
+        "cpu": cpu.busy,
+        "cores": len(after.cores),
+        "busiest_core": busiest,
+        "iowait": cpu.iowait,
+        "steal": cpu.steal,
+        "load": list(after.load) if after.load is not None else None,
+        "memory": {
+            "percent": after.memory.percent,
+            "available": after.memory.available,
+            "total": after.memory.total,
+        },
+        "swap": swap,
+        "disk": disk,
+        "nics": [nic for nic in nics if nic["received"] + nic["sent"] > 0][:NIC_LIMIT],
+        "loopback": sum(loopback) if loopback else None,
+    }
+
+
+def _nic_metrics(name: str, before: Any, after: Any, elapsed: float) -> dict[str, Any]:
+    return {
+        "name": name,
+        "received": _grow(before.bytes_recv, after.bytes_recv) / elapsed,
+        "sent": _grow(before.bytes_sent, after.bytes_sent) / elapsed,
+        "errors": int(_grow(before.errin, after.errin) + _grow(before.errout, after.errout)),
+        "drops": int(_grow(before.dropin, after.dropin) + _grow(before.dropout, after.dropout)),
+    }
+
+
+def off_schedule(elapsed: float, interval: float) -> bool:
+    """这一组实际统计的时长与计划相差较多：监控刚启动、被拖慢，或系统休眠过。"""
+    return abs(elapsed - interval) > max(5.0, interval * 0.1)
+
+
+def format_server_load(server: Mapping[str, Any], elapsed: float, interval: int) -> str:
+    details = [f"{server['cores']} 核"]
+    if server["busiest_core"] is not None:
+        details.append(f"最忙核心 {server['busiest_core']:.1f}%")
+    if server["iowait"] is not None:
+        details.append(f"iowait {server['iowait']:.1f}%")
+    if server["steal"] is not None:
+        details.append(f"steal {server['steal']:.1f}%")
+    parts = [f"CPU {server['cpu']:.1f}%{_paren(details)}"]
+    if server["load"] is not None:
+        parts.append("负载 " + " ".join(f"{value:.2f}" for value in server["load"]))
+    memory = server["memory"]
+    parts.append(f"内存 {memory['percent']:.1f}%（可用 {size(memory['available'])}，共 {size(memory['total'])}）")
+    swap = server["swap"]
+    if swap is not None:
+        paging = []
+        if swap["in"] is not None and swap["out"] is not None:
+            paging = [f"换入 {rate(swap['in'])}", f"换出 {rate(swap['out'])}"]
+        parts.append(f"交换 {swap['percent']:.1f}%{_paren(paging)}")
+    if off_schedule(elapsed, interval):
+        parts.append(f"统计 {elapsed:.0f} 秒")
     return "  ".join(parts)
+
+
+def _nic_text(nic: Mapping[str, Any]) -> str:
+    details = []
+    if nic["errors"]:
+        details.append(f"错误 {nic['errors']}")
+    if nic["drops"]:
+        details.append(f"丢包 {nic['drops']}")
+    received, sent = nic["received"], nic["sent"]
+    return f"{nic['name']} 收 {rate(received)}{bits(received)} 发 {rate(sent)}{bits(sent)}{_paren(details)}"
+
+
+def format_server_io(server: Mapping[str, Any]) -> str:
+    parts = []
+    disk = server["disk"]
+    if disk is not None:
+        text = f"磁盘 读 {rate(disk['read'])} 写 {rate(disk['write'])}"
+        if disk["busiest"] is not None:
+            text += f"（最忙 {disk['busiest']['name']} {disk['busiest']['percent']:.1f}%）"
+        parts.append(text)
+    busy_nics = [_nic_text(nic) for nic in server["nics"][:3]]
+    parts.append("网络 " + ("；".join(busy_nics) if busy_nics else "无流量"))
+    if server["loopback"] is not None:
+        parts.append(f"本机回环 {rate(server['loopback'])}")
+    return "  ".join(parts)
+
+
+def server_load(before: SystemSample, after: SystemSample, elapsed: float, interval: int) -> str:
+    return format_server_load(server_metrics(before, after, elapsed), elapsed, interval)
+
+
+def server_io(before: SystemSample, after: SystemSample, elapsed: float) -> str:
+    return format_server_io(server_metrics(before, after, elapsed))
 
 
 def tree_usage(
@@ -586,27 +656,46 @@ def tree_usage(
     return cpu / elapsed * 100, read / elapsed, write / elapsed
 
 
-def process_text(before: TreeSample | None, after: TreeSample, elapsed: float, since: float) -> list[str]:
+def process_metrics(before: TreeSample | None, after: TreeSample, elapsed: float, since: float) -> dict[str, Any]:
     cpu, read, write = tree_usage(before, after, elapsed, since)
-    head = f"PID {after.pid}" + (f"（含子进程 {after.children} 个）" if after.children else "")
-    parts = [head, f"CPU {percent(cpu)}", f"内存 {size(after.rss)}", f"线程 {after.threads}"]
-    if after.handles is not None:
-        parts.append(f"句柄 {after.handles}")
-    if read is not None and write is not None:
+    return {
+        "pid": after.pid,
+        "children": after.children,
+        "cpu": cpu,
+        "memory": after.rss,
+        "threads": after.threads,
+        "handles": after.handles,
+        "read": read,
+        "write": write,
+    }
+
+
+def format_process(process: Mapping[str, Any]) -> list[str]:
+    head = f"PID {process['pid']}" + (f"（含子进程 {process['children']} 个）" if process["children"] else "")
+    parts = [head, f"CPU {percent(process['cpu'])}", f"内存 {size(process['memory'])}", f"线程 {process['threads']}"]
+    if process["handles"] is not None:
+        parts.append(f"句柄 {process['handles']}")
+    if process["read"] is not None and process["write"] is not None:
         # Linux 是实际读写磁盘的量；Windows 的进程读写计数还包括网络和设备
-        parts.append(f"{'磁盘' if IS_LINUX else 'I/O'} 读 {rate(read)} 写 {rate(write)}")
+        parts.append(f"{'磁盘' if IS_LINUX else 'I/O'} 读 {rate(process['read'])} 写 {rate(process['write'])}")
     return parts
 
 
-def traffic_text(before: Traffic | None, after: Traffic | None, side: str, frontend_probe: Probe) -> list[str]:
+def process_text(before: TreeSample | None, after: TreeSample, elapsed: float, since: float) -> list[str]:
+    return format_process(process_metrics(before, after, elapsed, since))
+
+
+def traffic_metrics(before: Traffic | None, after: Traffic | None, side: str, frontend_probe: Probe) -> dict[str, Any]:
+    """前端统计的网络和请求数。status：ok、no_frontend（前端无响应）、unsupported（前端没有统计插件）、
+    warming_up（第一组，下一组开始统计）、unknown。"""
     if after is None:
-        if frontend_probe.error is not None:
-            return ["网络 未知（前端无响应）"]
         # 旧版前端把不认识的地址当作页面返回
-        return ["网络 未知（前端没有提供统计，更新代码后要重启前端）"]
+        return {"status": "no_frontend" if frontend_probe.error is not None else "unsupported"}
     if before is None:
-        return ["网络 下一组开始统计"]
+        return {"status": "warming_up"}
     elapsed = after.clock - before.clock
+    if elapsed <= 0:
+        return {"status": "unknown"}
     restarted = before.started != after.started or before.pid != after.pid
     old, new = getattr(before, side), getattr(after, side)
 
@@ -614,50 +703,99 @@ def traffic_text(before: Traffic | None, after: Traffic | None, side: str, front
         value = new.get(key, 0)
         return value if restarted else max(0, value - old.get(key, 0))  # 前端重启过就从 0 算起
 
-    if elapsed <= 0:
-        return ["网络 未知"]
-    parts = [
-        f"网络 收 {rate(grown('received') / elapsed)} 发 {rate(grown('sent') / elapsed)}",
-        f"请求 {grown('requests')}",
-        f"进行中 {new.get('active', 0)}",
-    ]
+    result: dict[str, Any] = {
+        "status": "ok",
+        "received": grown("received") / elapsed,
+        "sent": grown("sent") / elapsed,
+        "requests": grown("requests"),
+        "active": new.get("active", 0),
+    }
     if side == "frontend":
-        parts += [f"连接 {new.get('connections', 0)}", f"客户端 {new.get('clients', 0)}"]
+        result["connections"] = new.get("connections", 0)
+        result["clients"] = new.get("clients", 0)
+    return result
+
+
+_TRAFFIC_STATUS_TEXT = {
+    "no_frontend": "网络 未知（前端无响应）",
+    "unsupported": "网络 未知（前端没有提供统计，更新代码后要重启前端）",
+    "warming_up": "网络 下一组开始统计",
+    "unknown": "网络 未知",
+}
+
+
+def format_traffic(traffic: Mapping[str, Any]) -> list[str]:
+    if traffic["status"] != "ok":
+        return [_TRAFFIC_STATUS_TEXT[traffic["status"]]]
+    parts = [
+        f"网络 收 {rate(traffic['received'])} 发 {rate(traffic['sent'])}",
+        f"请求 {traffic['requests']}",
+        f"进行中 {traffic['active']}",
+    ]
+    if "connections" in traffic:
+        parts += [f"连接 {traffic['connections']}", f"客户端 {traffic['clients']}"]
     return parts
 
 
-def probe_text(result: Probe) -> str:
+def traffic_text(before: Traffic | None, after: Traffic | None, side: str, frontend_probe: Probe) -> list[str]:
+    return format_traffic(traffic_metrics(before, after, side, frontend_probe))
+
+
+def probe_metrics(result: Probe) -> dict[str, Any]:
     if result.error is not None:
-        return f"响应 失败：{result.error}"
-    millis = result.millis or 0.0
+        return {"millis": None, "status": None, "error": result.error, "degraded": False}
+    return {
+        "millis": result.millis or 0.0,
+        "status": result.status,
+        "error": None,
+        "degraded": result.status != 200 and b'"degraded"' in result.body,
+    }
+
+
+def format_probe(response: Mapping[str, Any]) -> str:
+    if response["error"] is not None:
+        return f"响应 失败：{response['error']}"
+    millis = response["millis"]
     text = f"响应 {millis:.1f} ms" if millis < 10 else f"响应 {millis:.0f} ms"
-    if result.status != 200:
-        degraded = b'"degraded"' in result.body
-        text += f"（HTTP {result.status}{'，数据目录不可用' if degraded else ''}）"
+    if response["status"] != 200:
+        text += f"（HTTP {response['status']}{'，数据目录不可用' if response['degraded'] else ''}）"
     return text
 
 
-def backend_line(before: Snapshot, after: Snapshot, targets: Targets) -> str:
-    if after.backend is None:
-        parts = [f"未找到进程（本机没有进程监听端口 {targets.backend_port}）"]
+def probe_text(result: Probe) -> str:
+    return format_probe(probe_metrics(result))
+
+
+def service_metrics(before: Snapshot, after: Snapshot, targets: Targets, side: str) -> dict[str, Any]:
+    """后端或前端一行的数值。后端的网络由前端统计：前端转发给后端的请求和后端返回的数据。"""
+    tree_before, tree_after = (before.backend, after.backend) if side == "backend" else (before.frontend, after.frontend)
+    process = None
+    if tree_after is not None:
+        process = process_metrics(tree_before, tree_after, after.tree_clock - before.tree_clock, before.tree_wall)
+    return {
+        "port": targets.backend_port if side == "backend" else targets.frontend_port,
+        "process": process,
+        "traffic": traffic_metrics(before.traffic, after.traffic, side, after.frontend_probe),
+        "response": probe_metrics(after.backend_probe if side == "backend" else after.frontend_probe),
+    }
+
+
+def format_service(service: Mapping[str, Any]) -> str:
+    if service["process"] is None:
+        parts = [f"未找到进程（本机没有进程监听端口 {service['port']}）"]
     else:
-        elapsed = after.tree_clock - before.tree_clock
-        parts = process_text(before.backend, after.backend, elapsed, before.tree_wall)
-    # 后端的网络由前端统计：前端转发给后端的请求和后端返回的数据
-    parts += traffic_text(before.traffic, after.traffic, "backend", after.frontend_probe)
-    parts.append(probe_text(after.backend_probe))
+        parts = format_process(service["process"])
+    parts += format_traffic(service["traffic"])
+    parts.append(format_probe(service["response"]))
     return "  ".join(parts)
+
+
+def backend_line(before: Snapshot, after: Snapshot, targets: Targets) -> str:
+    return format_service(service_metrics(before, after, targets, "backend"))
 
 
 def frontend_line(before: Snapshot, after: Snapshot, targets: Targets) -> str:
-    if after.frontend is None:
-        parts = [f"未找到进程（本机没有进程监听端口 {targets.frontend_port}）"]
-    else:
-        elapsed = after.tree_clock - before.tree_clock
-        parts = process_text(before.frontend, after.frontend, elapsed, before.tree_wall)
-    parts += traffic_text(before.traffic, after.traffic, "frontend", after.frontend_probe)
-    parts.append(probe_text(after.frontend_probe))
-    return "  ".join(parts)
+    return format_service(service_metrics(before, after, targets, "frontend"))
 
 
 _INTERPRETER = re.compile(r"^(python[\d.]*w?|node|java|bash|sh|perl|ruby|php)(\.exe)?$", re.IGNORECASE)
@@ -689,7 +827,9 @@ def describe(row: ProcessRow) -> str:
     return label
 
 
-def top_cpu(before: Mapping[ProcessKey, ProcessRow], after: Mapping[ProcessKey, ProcessRow], elapsed: float, since: float) -> str:
+def top_cpu_rows(
+    before: Mapping[ProcessKey, ProcessRow], after: Mapping[ProcessKey, ProcessRow], elapsed: float, since: float
+) -> list[dict[str, Any]]:
     usage = []
     for key, row in after.items():
         if row.cpu is None:
@@ -703,33 +843,76 @@ def top_cpu(before: Mapping[ProcessKey, ProcessRow], after: Mapping[ProcessKey, 
             continue
         usage.append((seconds / elapsed * 100, row))
     usage.sort(key=lambda item: item[0], reverse=True)
-    return "  ".join(f"{share:.1f}% {describe(row)}" for share, row in usage[:TOP_COUNT]) or "无数据"
+    return [{"pid": row.pid, "label": describe(row), "cpu": share} for share, row in usage[:TOP_COUNT]]
+
+
+def top_memory_rows(table: Mapping[ProcessKey, ProcessRow]) -> list[dict[str, Any]]:
+    rows = sorted((row for row in table.values() if row.rss), key=lambda row: row.rss or 0, reverse=True)
+    return [{"pid": row.pid, "label": describe(row), "memory": row.rss or 0} for row in rows[:TOP_COUNT]]
+
+
+def format_top_cpu(rows: list[Mapping[str, Any]]) -> str:
+    return "  ".join(f"{row['cpu']:.1f}% {row['label']}" for row in rows) or "无数据"
+
+
+def format_top_memory(rows: list[Mapping[str, Any]]) -> str:
+    return "  ".join(f"{size(row['memory'])} {row['label']}" for row in rows) or "无数据"
+
+
+def top_cpu(before: Mapping[ProcessKey, ProcessRow], after: Mapping[ProcessKey, ProcessRow], elapsed: float, since: float) -> str:
+    return format_top_cpu(top_cpu_rows(before, after, elapsed, since))
 
 
 def top_memory(table: Mapping[ProcessKey, ProcessRow]) -> str:
-    rows = sorted((row for row in table.values() if row.rss), key=lambda row: row.rss or 0, reverse=True)
-    return "  ".join(f"{size(row.rss or 0)} {describe(row)}" for row in rows[:TOP_COUNT]) or "无数据"
+    return format_top_memory(top_memory_rows(table))
+
+
+def collect_metrics(before: Snapshot, after: Snapshot, interval: int, targets: Targets, moment: datetime) -> dict[str, Any]:
+    """一组记录的全部数值，写入 HH.jsonl 供页面读取；某一项出错时该项为 {"error": "..."}。"""
+    elapsed = after.clock - before.clock
+    sections: list[tuple[str, Callable[[], Any]]] = [
+        ("server", lambda: server_metrics(before.system, after.system, elapsed)),
+        ("backend", lambda: service_metrics(before, after, targets, "backend")),
+        ("frontend", lambda: service_metrics(before, after, targets, "frontend")),
+        ("top_cpu", lambda: top_cpu_rows(before.table, after.table, elapsed, before.wall)),
+        ("top_memory", lambda: top_memory_rows(after.table)),
+    ]
+    metrics: dict[str, Any] = {"time": moment.isoformat(timespec="seconds"), "interval": interval, "elapsed": elapsed}
+    for key, build in sections:
+        try:
+            metrics[key] = build()
+        except Exception as error:  # noqa: BLE001 — 一项出错不影响其他各项
+            metrics[key] = {"error": repr(error)}
+    return metrics
+
+
+def format_lines(metrics: Mapping[str, Any], moment: datetime) -> list[str]:
+    """把一组数值写成日志里的 6 行文本。"""
+    stamp = moment.strftime("%Y-%m-%d %H:%M:%S")
+    elapsed, interval = metrics["elapsed"], metrics["interval"]
+    sections: list[tuple[str, str, Callable[[Any], str]]] = [
+        ("服务器", "server", lambda server: format_server_load(server, elapsed, interval)),
+        ("服务器", "server", format_server_io),
+        ("后端", "backend", format_service),
+        ("前端", "frontend", format_service),
+        ("CPU 前五", "top_cpu", format_top_cpu),
+        ("内存前五", "top_memory", format_top_memory),
+    ]
+    lines = []
+    for subject, key, build in sections:
+        value = metrics[key]
+        try:
+            if isinstance(value, dict) and "error" in value:
+                raise RuntimeError(value["error"])
+            body = build(value)
+        except Exception as error:  # noqa: BLE001 — 一项出错不影响其他各项
+            body = f"统计出错：{error}"
+        lines.append(f"{stamp} {subject}  {body}")
+    return lines
 
 
 def format_record(before: Snapshot, after: Snapshot, interval: int, targets: Targets, moment: datetime) -> list[str]:
-    stamp = moment.strftime("%Y-%m-%d %H:%M:%S")
-    elapsed = after.clock - before.clock
-    sections: list[tuple[str, Callable[[], str]]] = [
-        ("服务器", lambda: server_load(before.system, after.system, elapsed, interval)),
-        ("服务器", lambda: server_io(before.system, after.system, elapsed)),
-        ("后端", lambda: backend_line(before, after, targets)),
-        ("前端", lambda: frontend_line(before, after, targets)),
-        ("CPU 前五", lambda: top_cpu(before.table, after.table, elapsed, before.wall)),
-        ("内存前五", lambda: top_memory(after.table)),
-    ]
-    lines = []
-    for subject, build in sections:
-        try:
-            body = build()
-        except Exception as error:  # noqa: BLE001 — 一项出错不影响其他各项
-            body = f"统计出错：{error!r}"
-        lines.append(f"{stamp} {subject}  {body}")
-    return lines
+    return format_lines(collect_metrics(before, after, interval, targets, moment), moment)
 
 
 # ---------------------------------------------------------------- 写文件
@@ -738,8 +921,20 @@ def format_record(before: Snapshot, after: Snapshot, interval: int, targets: Tar
 _DAY_DIR = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
+def _json_ready(value: Any) -> Any:
+    """浮点数保留 3 位小数，无穷大和 NaN 写成 null，让每行都是标准 JSON。"""
+    if isinstance(value, float):
+        return round(value, 3) if math.isfinite(value) else None
+    if isinstance(value, dict):
+        return {key: _json_ready(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_ready(item) for item in value]
+    return value
+
+
 class LogWriter:
-    """写入 <目录>/YYYY-MM-DD/HH.log；每天第一次写入时删除超过保留天数的日期文件夹。
+    """写入 <目录>/YYYY-MM-DD/HH.log（文本）和 HH.jsonl（每组一行 JSON，供资源监控页面读取）；
+    每天第一次写入时删除超过保留天数的日期文件夹。
 
     每次写入都重新打开文件，不长期占用：Windows 上也能随时查看、复制或删除记录。
     """
@@ -752,7 +947,7 @@ class LogWriter:
     def path_for(self, moment: datetime) -> Path:
         return self.directory / moment.strftime("%Y-%m-%d") / f"{moment:%H}.log"
 
-    def write(self, moment: datetime, lines: list[str]) -> Path:
+    def write(self, moment: datetime, lines: list[str], metrics: Mapping[str, Any] | None = None) -> Path:
         path = self.path_for(moment)
         path.parent.mkdir(parents=True, exist_ok=True)
         is_new = not path.exists()
@@ -760,6 +955,11 @@ class LogWriter:
             if is_new:
                 handle.write(HEADER + "\n")
             handle.write("".join(f"{line}\n" for line in lines))
+        if metrics is not None:
+            record = json.dumps(_json_ready(metrics), ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+            # 整行一次写入；页面读到写了一半的行时跳过
+            with path.with_suffix(".jsonl").open("a", encoding="utf-8", errors="backslashreplace", newline="\n") as handle:
+                handle.write(record + "\n")
         if self._cleaned != moment.date():
             self.remove_expired(moment.date())
             self._cleaned = moment.date()
@@ -787,7 +987,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--log-dir",
         type=Path,
         default=DEFAULT_LOG_DIR,
-        help="记录写入 <目录>/YYYY-MM-DD/HH.log（默认：logs/monitor，相对路径从仓库根目录算起）",
+        help="记录写入 <目录>/YYYY-MM-DD/HH.log 和 HH.jsonl（默认：logs/monitor，相对路径从仓库根目录算起）",
     )
     parser.add_argument("--interval", type=int, default=INTERVAL, help=f"每隔几秒记录一组（默认：{INTERVAL}）")
     parser.add_argument("--keep-days", type=int, default=KEEP_DAYS, help=f"保留最近几天的记录，含当天（默认：{KEEP_DAYS}）")
@@ -795,12 +995,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def record_safely(monitor: Monitor, scheduled: float | None = None) -> tuple[datetime, list[str]] | None:
+def record_safely(monitor: Monitor, scheduled: float | None = None) -> Record | None:
     try:
         return monitor.record(scheduled)
     except Exception as error:  # noqa: BLE001 — 这一组采集失败就记一行，下一组照常
         moment = datetime.now().replace(microsecond=0)
-        return moment, [f"# {moment:%Y-%m-%d %H:%M:%S} 采集出错：{error!r}"]
+        return Record(moment, [f"# {moment:%Y-%m-%d %H:%M:%S} 采集出错：{error!r}"], None)
 
 
 def sleep_to_boundary(interval: int) -> float:
@@ -819,7 +1019,7 @@ def run_forever(monitor: Monitor, writer: LogWriter, interval: int) -> None:
         if result is None:
             continue
         try:
-            writer.write(*result)
+            writer.write(result.moment, result.lines, result.metrics)
         except OSError as error:
             print(f"写入记录失败：{error}", file=sys.stderr, flush=True)
 
@@ -848,7 +1048,7 @@ def main(argv: list[str] | None = None) -> int:
         monitor.record()
         time.sleep(args.interval)
         result = monitor.record()
-        print("\n".join(result[1] if result else []))
+        print("\n".join(result.lines if result else []))
         return 0
 
     log_dir = args.log_dir if args.log_dir.is_absolute() else PROJECT_ROOT / args.log_dir

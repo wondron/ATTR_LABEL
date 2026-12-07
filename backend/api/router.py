@@ -11,6 +11,7 @@ from backend.api.download import router as download_router
 from backend.api.export import router as export_router
 from backend.api.health import router as health_router
 from backend.api.images import router as images_router
+from backend.api.monitor import router as monitor_router
 from backend.api.shooting_plan import router as shooting_plan_router
 from backend.api.statistics import router as statistics_router
 
@@ -24,3 +25,4 @@ api_router.include_router(export_router)
 api_router.include_router(download_router)
 api_router.include_router(annotations_router)
 api_router.include_router(health_router)
+api_router.include_router(monitor_router)

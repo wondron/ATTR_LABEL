@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 INDEX_ASSET_PATH = "/static/assets/index-test.js"
 SHOOTING_PLAN_ASSET_PATH = "/static/assets/shooting-plan-test.js"
+MONITOR_ASSET_PATH = "/static/assets/monitor-test.js"
 HTML_CACHE_CONTROL = "no-store, max-age=0"
 ASSET_CACHE_CONTROL = "public, max-age=31536000, immutable"
 MISSING_FRONTEND_HINT = "./build_frontend.sh"
@@ -43,7 +44,19 @@ def write_fake_frontend_build(directory: str | Path) -> Path:
         "</html>\n",
         encoding="utf-8",
     )
+    (static_dir / "monitor.html").write_text(
+        "<!DOCTYPE html>\n"
+        '<html lang="zh-CN">\n'
+        "<head><meta charset=\"utf-8\"><title>资源监控 · 多属性标注台</title></head>\n"
+        "<body>\n"
+        '<div id="app"></div>\n'
+        f'<script type="module" src="{MONITOR_ASSET_PATH}"></script>\n'
+        "</body>\n"
+        "</html>\n",
+        encoding="utf-8",
+    )
     (assets_dir / "index-test.js").write_text("export {};\n", encoding="utf-8")
+    (assets_dir / "monitor-test.js").write_text("export {};\n", encoding="utf-8")
     (assets_dir / "shooting-plan-test.js").write_text("export {};\n", encoding="utf-8")
     return static_dir
 

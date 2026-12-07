@@ -254,10 +254,13 @@ async def bind_client_directory_session(
         path == "/api/v1/shooting-plan"
         or path.startswith("/api/v1/shooting-plan/")
     )
+    # 资源监控只读监控记录，与标注目录无关
+    is_monitor_api = path == "/api/v1/monitor"
     is_data_api = (
         path.startswith("/api/v1/")
         and not is_health_check
         and not is_plan_api
+        and not is_monitor_api
     )
     should_create = path == "/" or is_data_api
     client_session, created = await resolve_client_session(

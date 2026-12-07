@@ -37,6 +37,7 @@ const guideUrl = `${import.meta.env.BASE_URL}annotation-guide.html`
     <div class="topbar-actions">
       <a class="button button--secondary button--compact annotation-guide-link" :href="guideUrl" target="_blank" rel="noopener" title="在新标签页查看标注规范"><AppIcon name="book" :size="15" />标注规范<span class="sr-only">（在新标签页打开）</span></a>
       <a class="button button--secondary button--compact shooting-plan-link" href="/shooting-plan" target="_blank" rel="noopener" title="在新标签页生成拍摄计划"><AppIcon name="calendar" :size="15" />拍摄计划<span class="sr-only">（在新标签页打开）</span></a>
+      <a class="button button--secondary button--compact monitor-link" href="/monitor" target="_blank" rel="noopener" title="在新标签页查看服务器和前后端的资源占用"><AppIcon name="activity" :size="15" />资源监控<span class="sr-only">（在新标签页打开）</span></a>
       <button
         type="button"
         class="button button--secondary button--compact statistics-button"

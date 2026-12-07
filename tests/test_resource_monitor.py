@@ -121,6 +121,19 @@ class LogWriterTests(unittest.TestCase):
             first.read_text(encoding="utf-8").splitlines(), [MONITOR.HEADER, "第一组", "第二组", "第二组续"]
         )
         self.assertEqual(third.read_text(encoding="utf-8").splitlines(), [MONITOR.HEADER, "整点"])
+        # 没有数值时（启动行、采集出错）不写 .jsonl
+        self.assertFalse(first.with_suffix(".jsonl").exists())
+
+    def test_metrics_go_to_a_jsonl_file_next_to_the_text(self) -> None:
+        writer = MONITOR.LogWriter(self.directory)
+        moment = datetime(2026, 12, 6, 20, 41)
+        writer.write(moment, ["一组"], {"time": moment.isoformat(), "cpu": 12.345678, "bad": float("nan"), "list": [1.0, float("inf")]})
+        writer.write(datetime(2026, 12, 6, 20, 42), ["二组"], {"cpu": 1})
+        lines = (self.directory / "2026-12-06" / "20.jsonl").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(
+            [json.loads(line) for line in lines],
+            [{"time": "2026-12-06T20:41:00", "cpu": 12.346, "bad": None, "list": [1.0, None]}, {"cpu": 1}],
+        )
 
     def test_keeps_the_latest_ten_days_including_today(self) -> None:
         for day in range(25, 31):
@@ -341,7 +354,7 @@ class MonitorRecordTests(unittest.TestCase):
         monitor = MONITOR.Monitor(targets, interval=1, pid_file=self.pid_file)
         self.assertIsNone(monitor.record())
         time.sleep(1.0)
-        moment, lines = monitor.record()
+        moment, lines, metrics = monitor.record()
 
         stamp = moment.strftime("%Y-%m-%d %H:%M:%S")
         self.assertEqual(
@@ -359,12 +372,25 @@ class MonitorRecordTests(unittest.TestCase):
         self.assertIn("请求 10  进行中 1  连接 2  客户端 1  响应 ", frontend)
         self.assertNotIn("统计出错", "\n".join(lines))
 
+        # 同一组的数值，写入 HH.jsonl 供页面读取
+        self.assertEqual(metrics["time"], moment.isoformat())
+        self.assertEqual(metrics["interval"], 1)
+        self.assertGreater(metrics["server"]["cores"], 0)
+        self.assertEqual(metrics["backend"]["process"]["pid"], self.backend.pid)
+        self.assertEqual(metrics["backend"]["traffic"]["requests"], 9)
+        self.assertEqual(metrics["backend"]["response"]["status"], 200)
+        self.assertEqual(metrics["frontend"]["traffic"]["clients"], 1)
+        self.assertEqual(len(metrics["top_memory"]), MONITOR.TOP_COUNT)
+        json.dumps(MONITOR._json_ready(metrics), allow_nan=False)
+
     def test_stale_pid_file_and_missing_services(self) -> None:
         self.pid_file.write_text(f"{self.frontend.pid}\n", encoding="utf-8")  # 命令行里没有 -m backend
         closed = free_port()
         monitor = MONITOR.Monitor(MONITOR.Targets(f"http://127.0.0.1:{closed}", closed, closed), pid_file=self.pid_file)
         monitor.record()
-        _, lines = monitor.record()
+        _, lines, metrics = monitor.record()
+        self.assertIsNone(metrics["backend"]["process"])
+        self.assertEqual(metrics["backend"]["traffic"], {"status": "no_frontend"})
         self.assertIn(f"后端  未找到进程（本机没有进程监听端口 {closed}）  网络 未知（前端无响应）  响应 失败：", lines[2])
         self.assertIn(f"前端  未找到进程（本机没有进程监听端口 {closed}）", lines[3])
 
@@ -374,11 +400,12 @@ class MonitorRecordTests(unittest.TestCase):
         walls = iter([minute - 60.4, minute + 0.7, minute + 60 + 3.2, minute + 120 + 5.6])
         with (
             mock.patch.object(monitor, "take", side_effect=lambda: mock.Mock(wall=next(walls))),
-            mock.patch.object(MONITOR, "format_record", return_value=["一组"]),
+            mock.patch.object(MONITOR, "collect_metrics", return_value={}),
+            mock.patch.object(MONITOR, "format_lines", return_value=["一组"]),
         ):
             self.assertIsNone(monitor.record(minute - 60))
             # 虚拟机里睡醒晚了 0.7 秒：仍记作整分钟
-            self.assertEqual(monitor.record(minute), (datetime(2026, 12, 6, 23, 20), ["一组"]))
+            self.assertEqual(monitor.record(minute), (datetime(2026, 12, 6, 23, 20), ["一组"], {}))
             # 晚了 3 秒多：记实际时刻，看得出监控被拖慢了
             self.assertEqual(monitor.record(minute + 60)[0], datetime(2026, 12, 6, 23, 21, 3))
             # --once 没有计划时刻，记实际时刻
@@ -392,7 +419,8 @@ class MonitorRecordTests(unittest.TestCase):
     def test_a_failed_record_becomes_one_line(self) -> None:
         monitor = MONITOR.Monitor(MONITOR.Targets("http://127.0.0.1:1", 1, 1))
         with mock.patch.object(monitor, "take", side_effect=RuntimeError("采样失败")):
-            moment, lines = MONITOR.record_safely(monitor)
+            moment, lines, metrics = MONITOR.record_safely(monitor)
+        self.assertIsNone(metrics)
         self.assertEqual(lines, [f"# {moment:%Y-%m-%d %H:%M:%S} 采集出错：RuntimeError('采样失败')"])
 
 

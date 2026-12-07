@@ -292,14 +292,16 @@ select:focus-visible {
 }
 
 .annotation-guide-link,
-.shooting-plan-link {
+.shooting-plan-link,
+.monitor-link {
   flex: 0 0 auto;
   white-space: nowrap;
   text-decoration: none;
 }
 
 .annotation-guide-link:focus-visible,
-.shooting-plan-link:focus-visible {
+.shooting-plan-link:focus-visible,
+.monitor-link:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }

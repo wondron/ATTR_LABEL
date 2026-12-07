@@ -239,3 +239,118 @@ export interface ShootingPlanResponse {
 export interface ImageDownloadRequest {
   image_ids: string[]
 }
+
+/** 资源监控：scripts/resource_monitor.py 每分钟写入 HH.jsonl 的一组。百分比为 0–100，速率为字节/秒。 */
+export interface MonitorSectionError {
+  error: string
+}
+
+export interface MonitorNic {
+  name: string
+  received: number
+  sent: number
+  errors: number
+  drops: number
+}
+
+export interface MonitorServer {
+  cpu: number
+  cores: number
+  busiest_core: number | null
+  iowait: number | null
+  steal: number | null
+  load: number[] | null
+  memory: { percent: number; available: number; total: number }
+  swap: { percent: number; in: number | null; out: number | null } | null
+  disk: { read: number; write: number; busiest: { name: string; percent: number } | null } | null
+  nics: MonitorNic[]
+  loopback: number | null
+}
+
+export interface MonitorProcess {
+  pid: number
+  children: number
+  cpu: number | null
+  memory: number
+  threads: number
+  handles: number | null
+  read: number | null
+  write: number | null
+}
+
+export type MonitorTrafficStatus = 'ok' | 'no_frontend' | 'unsupported' | 'warming_up' | 'unknown'
+
+export interface MonitorTraffic {
+  status: MonitorTrafficStatus
+  received?: number
+  sent?: number
+  requests?: number
+  active?: number
+  connections?: number
+  clients?: number
+}
+
+export interface MonitorResponse {
+  millis: number | null
+  status: number | null
+  error: string | null
+  degraded: boolean
+}
+
+export interface MonitorService {
+  port: number
+  process: MonitorProcess | null
+  traffic: MonitorTraffic
+  response: MonitorResponse
+}
+
+export interface MonitorTopCpu {
+  pid: number
+  label: string
+  cpu: number
+}
+
+export interface MonitorTopMemory {
+  pid: number
+  label: string
+  memory: number
+}
+
+export interface MonitorRecord {
+  /** 服务器本地时间，如 2026-12-07T10:30:00 */
+  time: string
+  interval: number
+  elapsed: number
+  server: MonitorServer | MonitorSectionError
+  backend: MonitorService | MonitorSectionError
+  frontend: MonitorService | MonitorSectionError
+  top_cpu: MonitorTopCpu[] | MonitorSectionError
+  top_memory: MonitorTopMemory[] | MonitorSectionError
+}
+
+export type MonitorSeriesName =
+  | 'server_cpu' | 'server_busiest_core' | 'server_iowait' | 'server_steal' | 'server_load'
+  | 'server_memory' | 'server_swap_in' | 'server_swap_out'
+  | 'disk_read' | 'disk_write' | 'disk_busy'
+  | 'network_received' | 'network_sent'
+  | 'backend_cpu' | 'backend_memory' | 'backend_response' | 'backend_requests' | 'backend_received' | 'backend_sent'
+  | 'frontend_cpu' | 'frontend_memory' | 'frontend_response' | 'frontend_requests' | 'frontend_received'
+  | 'frontend_sent' | 'frontend_clients'
+
+export type MonitorSeries = Record<MonitorSeriesName, (number | null)[]> & {
+  time: string[]
+  backend_failed: boolean[]
+  frontend_failed: boolean[]
+}
+
+export type MonitorHours = 1 | 6 | 24
+
+export interface MonitorSummary {
+  /** 服务器本地时间 */
+  now: string
+  hours: MonitorHours
+  latest: MonitorRecord | null
+  /** 这段时间收发总量最大的网卡，network_* 序列就是它的 */
+  network_interface: string | null
+  series: MonitorSeries
+}

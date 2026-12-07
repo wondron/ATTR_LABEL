@@ -1,4 +1,4 @@
-"""标注台与拍摄计划页面。"""
+"""标注台、拍摄计划与资源监控页面。"""
 
 from __future__ import annotations
 
@@ -30,6 +30,11 @@ def frontend_page(request: Request, filename: str) -> Response:
 @router.get("/shooting-plan", include_in_schema=False, response_model=None)
 async def shooting_plan_page(request: Request) -> Response:
     return frontend_page(request, "shooting-plan.html")
+
+
+@router.get("/monitor", include_in_schema=False, response_model=None)
+async def monitor_page(request: Request) -> Response:
+    return frontend_page(request, "monitor.html")
 
 
 @router.get("/", include_in_schema=False, response_model=None)

@@ -20,7 +20,7 @@
 | --- | --- | --- |
 | D1 | 保留 Python 后端 | 文件监听、原子写入、修订冲突、目录代际、图片完整性校验都有测试覆盖；换成 Node 没有收益，只有回归风险 |
 | D2 | Vue 3（`<script setup lang="ts">`，Composition API）+ Vite + Pinia；TypeScript `strict: true`；禁止 `any` | 任务要求；Pinia 承载跨组件的会话、列表和编辑状态 |
-| D3 | 三个 Vite 入口（多页）：`index.html` 标注台、`shooting-plan.html` 拍摄计划、`annotation-guide.html` 标注规范；不用 vue-router | 后端 `/` 和 `/shooting-plan` 两个路由保持不变；标注规范在开发服务器为 `/annotation-guide.html`，静态构建为 `/static/annotation-guide.html`，不需要后端路由 |
+| D3 | 四个 Vite 入口（多页）：`index.html` 标注台、`shooting-plan.html` 拍摄计划、`annotation-guide.html` 标注规范、`monitor.html` 资源监控；不用 vue-router | 后端 `/` 和 `/shooting-plan` 两个路由保持不变，资源监控另加 `/monitor`；标注规范在开发服务器为 `/annotation-guide.html`，静态构建为 `/static/annotation-guide.html`，不需要后端路由 |
 | D4 | 构建产物输出到 `backend/static/`，**不进 git**（加入 `.gitignore`）。日常启动不依赖这次构建：由 PM2 运行的 Vite 提供页面。若仍需静态产物，可运行 `./build_frontend.sh` 或 `cd frontend && npm run build` | 仓库只放源码；可选产物在需要时生成。服务器或开发机都需要 Node 才能运行前端；装不了 Node 时的静态复制办法见第 6 节 |
 | D5 | 带内容哈希的资源长期缓存，HTML 不缓存 | 取代旧版的 `?v=` 参数；升级后不必再按 Ctrl+F5 |
 | D6 | 沿用旧版 DOM 结构、元素 id 和 class 名；旧 CSS 原样移植为全局样式 | 外观天然一致；旧测试按 id 取元素，移植成本低 |
@@ -43,6 +43,7 @@ ATTR_LABEL_VUE/
 │       ├── index.html
 │       ├── shooting-plan.html
 │       ├── annotation-guide.html
+│       ├── monitor.html
 │       ├── docs/                   # 标注规范和图例的副本，由 annotation-guide.ts 复制
 │       ├── .build-info             # 构建标记：frontend 目录的 git tree 哈希
 │       └── assets/                 # 文件名带内容哈希
@@ -55,10 +56,12 @@ ATTR_LABEL_VUE/
 │   ├── index.html                  # 入口 1：标注台
 │   ├── shooting-plan.html          # 入口 2：拍摄计划
 │   ├── annotation-guide.html       # 入口 3：标注规范
+│   ├── monitor.html                # 入口 4：资源监控
 │   ├── src/
 │   │   ├── annotation/             # main.ts、App.vue、components/
 │   │   ├── shooting-plan/          # main.ts、App.vue、components/
 │   │   ├── annotation-guide/       # main.ts、App.vue
+│   │   ├── monitor/                # main.ts、App.vue、components/（趋势图为手绘 SVG）
 │   │   ├── components/             # 入口共用的组件：AppIcon.vue（内联线性图标）
 │   │   ├── api/                    # 类型化接口层（不依赖 Vue）
 │   │   ├── domain/                 # 纯函数业务规则（不依赖 Vue）
@@ -180,6 +183,7 @@ export default defineConfig(({ command }) => ({
         index: "index.html",
         "shooting-plan": "shooting-plan.html",
         "annotation-guide": "annotation-guide.html",
+        monitor: "monitor.html",
       },
     },
   },
@@ -195,7 +199,7 @@ export default defineConfig(({ command }) => ({
 
 - 后端启动：`scripts/backend.sh start [数据目录]`，另有 `stop`、`restart [数据目录]`、`status`。脚本只做三件事：按 `PYTHON_BIN`、`CONDA_BASE_DIR`/`CONDA_ENV_NAME`、当前环境（Windows 为 PATH 中的 `python`，其他系统为 `python3`）的顺序找解释器；用 nohup 后台运行 `python -m backend --no-browser`，PID 写入 `logs/`，日志由后端按日期写入 `logs/backend-YYYY-MM-DD.log`（`--log-dir`，见 `backend/core/daily_log.py`），保留最近 5 天；等到日志出现 uvicorn 监听地址才返回。其余配置（数据目录、监听地址、端口等）由 `python -m backend` 读取和校验。Windows 须在 Git Bash 中运行，脚本改用同目录的 `pythonw.exe`，因为 nohup 挡不住终端关闭时的控制台事件；停止时直接结束进程。
 - 前端启动：在 `frontend/` 下执行 `pm2 start ecosystem.config.cjs`，应用名 `attr-label-frontend`，直接运行 Vite（`http://127.0.0.1:5173`），只保存报错日志。Node 依次取当前激活的 Conda 环境、`PATH`，都不满足 `package.json` 的 `engines` 时报错，不启动。`npm run dev` 是前台调试用的纯 Vite，不启动后端。`/api` 代理目标由 `frontend/scripts/api-target.ts` 从同一份配置的 `LABEL_HOST`、`LABEL_PORT` 推导，可用 `LABEL_API_TARGET` 直接指定。端口由 `LABEL_WEB_PORT` 设置，默认 5173，被占用时报错退出，不自动换端口。会话 cookie 由经代理的第一个 `/api/v1/*` 请求创建，SSE 也经代理透传。开发时拍摄计划页地址为 `/shooting-plan.html`；若使用静态构建，则仍由后端在 `/shooting-plan` 提供，页面中的链接保持 `/shooting-plan`。
-- 资源监控：`scripts/monitor.sh start|stop|restart|status`，找 Python 的规则与后端脚本相同，用 nohup 后台运行 `scripts/resource_monitor.py`（依赖 psutil），PID 写入 `logs/monitor.pid`。每到整分钟把服务器、后端、前端的 CPU、内存、磁盘、网速和响应时间追加到 `logs/monitor/YYYY-MM-DD/HH.log`，保留最近 10 天。前后端的网速和请求数由 Vite 插件 `frontend/scripts/traffic-monitor.ts` 统计（浏览器连接与代理到后端的连接各自收发的字节数），监控每分钟从 `/__monitor/traffic` 读取一次，该地址只回应本机。后端代码不参与。说明见 README「资源监控」。
+- 资源监控：`scripts/monitor.sh start|stop|restart|status`，找 Python 的规则与后端脚本相同，用 nohup 后台运行 `scripts/resource_monitor.py`（依赖 psutil），PID 写入 `logs/monitor.pid`。每到整分钟把服务器、后端、前端的 CPU、内存、磁盘、网速和响应时间追加到 `logs/monitor/YYYY-MM-DD/HH.log`，保留最近 10 天。前后端的网速和请求数由 Vite 插件 `frontend/scripts/traffic-monitor.ts` 统计（浏览器连接与代理到后端的连接各自收发的字节数），监控每分钟从 `/__monitor/traffic` 读取一次，该地址只回应本机。后端代码不参与。同一组的数值另写一行 JSON 到同名的 `HH.jsonl`；后端 `GET /api/v1/monitor` 读取它们，标注台顶栏的“资源监控”在新标签页打开 `/monitor` 页面显示（B8）。说明见 README「资源监控」。
 - 配置：前后端读取同一份 YAML——非空 `ENV_FILE`（必须存在且可读，否则报错且不回退），否则 `config/config.yaml`，都没有则使用代码缺省。`config/config.example.yaml` 只作模板，运行时不读。
 - 构建产物不进 git：`.gitignore` 含 `backend/static/`、`frontend/node_modules/`、`sample-data/`。Python 测试不依赖构建产物（第 7 节 B2）。
 - 构建标记：`frontend/package.json` 的 `postbuild` 运行 `frontend/scripts/write-build-info.mjs`，把 `git rev-parse HEAD:frontend` 的结果写入 `backend/static/.build-info`。这个值是 `frontend/` 在当前提交中的 tree 哈希，只由内容决定。`frontend/` 有未提交改动时在末尾加 `-dirty`；取不到 git 信息时写 `unknown`。
@@ -229,6 +233,7 @@ export default defineConfig(({ command }) => ({
 | B5 | 把 `ExportFileResponse` 泛化为导出与批量下载共用的临时 ZIP 响应类，保留 `ExportFileResponse` 这个名字（测试在导入） | M6 |
 | B6 | `create_app` 增加可选参数 `static_dir`（默认 `STATIC_DIR`），`/`、`/shooting-plan` 和 `/static` 挂载都使用它。对应的 HTML 不存在时，`/` 和 `/shooting-plan` 都返回 503 页面，提示“前端尚未构建，请在服务器上运行 ./build_frontend.sh 后刷新页面。”（现在 `/` 的提示是让人检查 index.html，`/shooting-plan` 缺文件时直接报错） | M0 |
 | B7 | 部署脚本：新增 `build_frontend.sh`、`scripts/check_frontend_build.sh`，`start.sh` 与 `restart.sh` 调用检查，`.env.example` 增加可选的 `NODE_BIN_DIR`（均见第 6 节）；`test_package_integrity.py` 的 shebang 与 LF 检查覆盖这两个新脚本；README 的安装与部署章节写明 Node 要求和构建步骤 | M0 |
+| B8 | 资源监控页：新增 `GET /api/v1/monitor`（读 `logs/monitor` 下的 `.jsonl`，03 文档第 8 节）和 `/monitor` 页面路由；`create_app` 增加可选参数 `monitor_dir`（默认 `logs/monitor`）；两者都不创建标注会话，响应 `no-store`。见 DECISIONS 2026-12-07 | 收尾 |
 
 B2 需要改写的测试：
 
