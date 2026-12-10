@@ -34,6 +34,7 @@ function values(overrides: Partial<AnnotationValues> = {}): AnnotationValues {
   return {
     food_name: '无',
     recipe_name: '无',
+    recipe_ingredients: null,
     food_count: null,
     quality: null,
     main_food_quality: null,
@@ -43,6 +44,7 @@ function values(overrides: Partial<AnnotationValues> = {}): AnnotationValues {
     accessory_type: ['无'],
     rack_level: ['无'],
     food_size: null,
+    data_type: '无',
     ...overrides,
   }
 }
@@ -197,5 +199,40 @@ describe('filter summary text', () => {
     expect(annotationFilterHoverText(filters, annotationFilterDefinitions(null))).toBe(
       '食物名称：包；菜谱名称：已填写（非空且非“无”）；层位：多层（勾选两层及以上）',
     )
+  })
+})
+
+describe('recipe ingredient and data type filters', () => {
+  it('find ingredients by keyword, treat a missing list as empty, and match data types', () => {
+    const fields = annotationFilterDefinitions(null)
+    const ingredients = fields.find((field) => field.name === 'recipe_ingredients')
+    const dataType = fields.find((field) => field.name === 'data_type')
+    expect(availableFilterModes(ingredients!).map(([mode]) => mode)).toEqual([
+      'all',
+      'default',
+      'value',
+      'filled',
+      'contains',
+    ])
+    expect(availableFilterModes(ingredients!)[1]).toEqual(['default', '默认值（未指定）'])
+    expect(dataType?.options).toEqual(['无', '计划外'])
+    expect(availableFilterModes(dataType!).map(([mode]) => mode)).toEqual(['all', 'default', 'value', 'filled'])
+
+    const apple = item({ image_id: 'apple.jpg', annotations: values({ recipe_ingredients: '苹果 香蕉', data_type: '计划外' }) })
+    const empty = item({ image_id: 'empty.jpg', annotations: values() })
+    const legacy = item({ image_id: 'legacy.jpg', annotations: { food_name: '包子' } as AnnotationValues })
+    const unlabeled = item({ image_id: 'new.jpg' })
+    const names = (filters: AnnotationFilters) =>
+      [apple, empty, legacy, unlabeled]
+        .filter((entry) => matchesAnnotationFilters(entry, filters, defaults))
+        .map((entry) => entry.image_id)
+
+    expect(names({ recipe_ingredients: { mode: 'contains', value: '香蕉' } })).toEqual(['apple.jpg'])
+    expect(names({ recipe_ingredients: { mode: 'contains', value: 'nul' } })).toEqual([])
+    expect(names({ recipe_ingredients: { mode: 'filled' } })).toEqual(['apple.jpg'])
+    expect(names({ recipe_ingredients: { mode: 'default' } })).toEqual(['empty.jpg', 'legacy.jpg', 'new.jpg'])
+    expect(names({ data_type: { mode: 'value', value: '计划外' } })).toEqual(['apple.jpg'])
+    expect(names({ data_type: { mode: 'filled' } })).toEqual(['apple.jpg'])
+    expect(names({ data_type: { mode: 'default' } })).toEqual(['empty.jpg', 'legacy.jpg', 'new.jpg'])
   })
 })

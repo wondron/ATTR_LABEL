@@ -18,13 +18,14 @@
 
 ```ts
 export type FieldName =
-  | "food_name" | "recipe_name" | "food_count" | "quality" | "main_food_quality"
+  | "food_name" | "recipe_name" | "recipe_ingredients" | "food_count" | "quality" | "main_food_quality"
   | "water_quality" | "device_model" | "container_type" | "accessory_type"
-  | "rack_level" | "food_size";
+  | "rack_level" | "food_size" | "data_type";
 
 export interface AnnotationValues {
   food_name: string;               // 默认 "无"
   recipe_name: string;             // 默认 "无"
+  recipe_ingredients: string | null; // 只能有中文和空格，食材之间一个半角空格，如 "苹果 香蕉 葡萄"；默认 null
   food_count: number | null;       // 整数 ≥ 0
   quality: number | null;          // 浮点数
   main_food_quality: number | null;
@@ -34,6 +35,7 @@ export interface AnnotationValues {
   accessory_type: string[];        // 默认 ["无"]
   rack_level: string[];            // 默认 ["无"]
   food_size: number | null;        // 整数 > 0
+  data_type: string;               // 单选，默认 "无"；取值见 fields 中 data_type 的 options
 }
 
 export interface AnnotationDocument {

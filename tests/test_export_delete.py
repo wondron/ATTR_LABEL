@@ -51,6 +51,8 @@ def save_example(
             accessory_type=["烤盘"],
             rack_level=["1", "2"],
             food_size=8,
+            recipe_ingredients="面粉 猪肉 香菇",
+            data_type="计划外",
         ),
     )
 
@@ -65,7 +67,7 @@ class ExportDeleteTests(unittest.TestCase):
     def client(self) -> TestClient:
         return TestClient(create_app(self.root, allowed_data_roots=(self.root.parent,)))
 
-    def test_zip_contains_only_labeled_originals_and_twelve_typed_excel_columns(self) -> None:
+    def test_zip_contains_only_labeled_originals_and_fourteen_typed_excel_columns(self) -> None:
         for name in ("子目录/同名.jpg", "另一个目录/同名.jpg", "未标注.jpg", "=1+1.jpg"):
             make_image(self.root / name)
         repository = AnnotationRepository(self.root)
@@ -100,18 +102,20 @@ class ExportDeleteTests(unittest.TestCase):
         sheet = workbook.active
         self.assertEqual(tuple(cell.value for cell in sheet[1]), EXCEL_HEADERS)
         self.assertEqual(sheet.max_row, 4)
-        self.assertEqual(sheet.max_column, 12)
+        self.assertEqual(sheet.max_column, 14)
         self.assertEqual(sheet.cell(1, 3).value, "菜谱名称")
-        self.assertEqual(sheet.cell(1, 6).value, "主食材重量")
-        self.assertEqual(sheet.cell(1, 7).value, "含水质量")
-        self.assertEqual(sheet.auto_filter.ref, "A1:L4")
+        self.assertEqual(sheet.cell(1, 4).value, "菜谱食材列表")
+        self.assertEqual(sheet.cell(1, 7).value, "主食材重量")
+        self.assertEqual(sheet.cell(1, 8).value, "含水质量")
+        self.assertEqual(sheet.cell(1, 14).value, "数据类型")
+        self.assertEqual(sheet.auto_filter.ref, "A1:N4")
         for row in sheet.iter_rows(min_row=2):
             self.assertEqual(row[1].data_type, "s")
             self.assertTrue(row[1].value.startswith("=HYPERLINK"))
             self.assertEqual(row[2].data_type, "s")
             self.assertEqual(row[2].value, "=1+2")
             self.assertEqual([cell.value for cell in row[3:]], [
-                2, 123.5, 75.25, 25.5, "C9277A", "陶瓷容器、铝箔纸", "烤盘", "1、2", 8,
+                "面粉 猪肉 香菇", 2, 123.5, 75.25, 25.5, "C9277A", "陶瓷容器、铝箔纸", "烤盘", "1、2", 8, "计划外",
             ])
         with ZipFile(io.BytesIO(xlsx)) as contents:
             self.assertNotIn(b"<f>", contents.read("xl/worksheets/sheet1.xml"))

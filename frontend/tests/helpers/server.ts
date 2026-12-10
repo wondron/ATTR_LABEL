@@ -202,6 +202,7 @@ export type TestDoubles = {
   server: FakeServer
   requests: RecordedRequest[]
   confirms: string[]
+  alerts: string[]
   sources: FakeEventSource[]
   downloads: DownloadRecord[]
   restore: () => void
@@ -215,6 +216,7 @@ export function installTestDoubles(
   const server = createFakeServer(initial)
   const requests: RecordedRequest[] = []
   const confirms: string[] = []
+  const alerts: string[] = []
   const sources: FakeEventSource[] = []
   const downloads: DownloadRecord[] = []
 
@@ -247,6 +249,7 @@ export function installTestDoubles(
     fetchImpl,
     confirmValue: () => server.confirm,
     confirms,
+    alerts,
     sources,
     downloads,
   })
@@ -255,6 +258,7 @@ export function installTestDoubles(
     server,
     requests,
     confirms,
+    alerts,
     sources,
     downloads,
     restore: restoreStubs,

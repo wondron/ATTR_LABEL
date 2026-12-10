@@ -76,7 +76,8 @@
 
 ## 5. 表单（`normaliseAnnotations`、`normaliseMulti`、`handleChoiceChange`、`validateDraft`、`serialiseAnnotations`、`updateDirtyPresentation`）
 
-- 草稿中数值字段以字符串保存（空字符串表示 null）。归一化：`food_name`、`recipe_name` 为 null 或空白时为“无”；数值为 null、空字符串或“无”时为空字符串；`device_model` 为 null、空字符串或 `"None"` 时为 null；`food_size` 若为单元素数组则取该元素。
+- 草稿中数值字段以字符串保存（空字符串表示 null）。归一化：`food_name`、`recipe_name` 为 null 或空白时为“无”；数值为 null、空字符串或“无”时为空字符串；`device_model` 为 null、空字符串或 `"None"` 时为 null；`food_size` 若为单元素数组则取该元素；`recipe_ingredients` 为 null 时为空字符串，否则空白统一为一个半角空格；`data_type` 为 null 或空白时为“无”（2026-12-09 新增，见 DECISIONS.md）。
+- 菜谱食材列表输入时草稿保留原文（不去空格，光标不跳），离开输入框（`change`）时检查，不符合要求时标出错误并用 `window.alert` 弹窗；同一内容 1.5 秒内只弹一次（离开输入框后紧接着点保存时）。数据类型是单选按钮组（`dataTypeChoices`，`role="radiogroup"`），外观与多选相同。
 - `normaliseMulti`：字符串按 `、 , ， / |` 拆分；去空白、去重；为空时用默认值；多于一项且含“无”时去掉“无”。
 - 多选互斥：容器、附件、层位中只有“无”与其他项互斥。勾选“无”会取消其他项；勾选其他项会取消“无”；全部取消时自动勾回“无”。附件的“遮挡”可以和其他附件同时选（旧版互斥，2026-12-02 放开，见 DECISIONS.md）。
 - 不在选项中的已存值：多选显示为带 `choice-chip--invalid` 的 `{值}（无效）`；设备型号显示为 `{值}（不在当前配置中）`；空选项文字为 `未指定（保存为 null）`。设备型号的 `未知`、`无` 两个选项分别显示为 `未知（其他厂商的一体机）`、`无（不是一体机内部）`，保存的值不变（2026-12-01，见 DECISIONS.md）。
@@ -94,24 +95,27 @@
   | 三个多选 | “无”不与其他值同选 | “无”不能与其他值同时选择。 |
   | 三个多选 | 都在选项中 | “{值}”不在允许的枚举中。 |
   | 食物尺寸 | 空或整数 > 0 | 尺寸必须是大于 0 的整数。 |
+  | 菜谱食材列表 | 空，或只有中文和空格 | 只能有中文和空格，不能有{字符}。（列出前 5 个不允许的字符，如“，”“a”；看不见的写成“不可见字符 U+200B”；更多时加“等”）。保存时另有弹窗。 |
+  | 数据类型 | 在选项中 | 请选择有效的数据类型。 |
 
   出错字段加 `has-error` 和 `aria-invalid="true"`；第一个出错的控件平滑滚动到中间并聚焦；弹警告提示（legacy 文案“标注尚未保存”）。任何编辑都会先清除所有校验错误。
-- 序列化：数值空字符串 → null，否则 `Number()`；`recipe_name` 为空时为“无”；多选值转字符串数组。
+- 序列化：数值空字符串 → null，否则 `Number()`；`recipe_name` 为空时为“无”；`recipe_ingredients` 空白统一为一个半角空格，为空时为 null；多选值转字符串数组。
 - 脏标记：任何输入都 `editRevision + 1`、`dirty = true`、把当前 id 加入草稿集合（列表中该行变为“待审核草稿”），并刷新列表筛选。横幅标题按“保存中有新修改 / 修复待保存 / 修改待保存 / 新标注待保存”四种情况区分，文案见 legacy。
 - `dirty` 时 `beforeunload` 阻止离开。
 
-## 6. 保存（`saveAnnotation`、`applyCarriedNames`）
+## 6. 保存（`saveAnnotation`、`applyCarriedValues`）
 
-- 未修改、已有标注且未异常时：“保存并下一张”只翻到下一张；“保存并带入下一张”翻页后带入名称和设备型号；“保存”什么都不做。
+- 未修改、已有标注且未异常时：“保存并下一张”只翻到下一张；“保存并带入下一张”翻页后带入本机勾选的属性；“保存”什么都不做。
 - 校验失败不发请求。
 - 发请求前记下：`editRevision`、筛选结果中的下一张 id（保存后列表可能变化，必须用保存前的）。`PUT` 带读取时的 `revision`。
 - 成功：更新修订号和列表项（`annotation_exists = true`、`annotation_valid = true`、`annotations`），重新计算计数并刷新筛选。
   - 保存期间又有编辑（`editRevision` 变了）：保持 `dirty`，警告横幅提示“本次保存成功，仍有新修改”，**不翻页**。
   - 否则：表单替换为服务端返回的值，`dirty = false`。
-  - 需要翻页且下一张仍在筛选结果中：切过去（不再确认）；“带入”时把本张的 `food_name`、`recipe_name`、`device_model` 带过去，其余属性不带。
+  - 需要翻页且下一张仍在筛选结果中：切过去（不再确认）；“带入”时把本张中本机勾选的属性带过去（默认 `food_name`、`recipe_name`、`device_model`），其余属性不带。勾选以点击时为准。
   - 有属性筛选：按保存前的位置执行 `reconcileFilteredSelection`（本张不再匹配时切到同位置的项）。
 - 失败：409 为“保存冲突”，其余为“保存失败”；草稿保留。文案见 legacy。
-- 带入名称和设备型号：只在目标就是当前图像、读取已完成且没有失败时生效；字段是默认值（名称为“无”，设备型号为未指定）时才填入，填入后为未保存草稿（横幅“已带入名称”“已带入设备型号”或“已带入名称和设备型号”）；目标已有不同的值时保留原值并提示“保留已有名称”“保留已有设备型号”或“保留已有名称和设备型号”。
+- 带入：只在目标就是当前图像、读取已完成且没有失败时生效；上一张的值为空或等于默认值时不带；目标字段是默认值（名称为“无”，设备型号为未指定，数值为空，多选为 `["无"]`，数据类型为“无”）时才填入（多选不计顺序），填入后为未保存草稿；目标已有不同的值时保留原值并提示。横幅标题把食物名称、菜谱名称合称“名称”，其余按属性名，例如“已带入名称”“已带入设备型号”“已带入名称和设备型号”“已带入名称、容器类型和数据类型”，超过三类时写“已带入 N 项属性”；正文“已从上一张带入{属性}，核对其余属性后保存。”，属性按字段顺序列出、重量不带“（g）”。保留提示同理：“保留已有……” /“这张已有{属性}，未用上一张的值覆盖。”。
+- 带入设置（2026-12-09 新增，见 DECISIONS.md）：保存按钮下方一行 `carrySummary` 显示“带入：{属性}”（未勾选时“带入：未勾选，只保存并进入下一张”），右侧“带入设置”按钮（`openCarrySettingsButton`）打开 `carrySettingsDialog`，13 个复选框按字段顺序排列，勾选即生效，另有“恢复默认”“完成”。设置存在浏览器 `localStorage` 的 `attr-label.carry-fields`（`{"version":1,"fields":[...]}`），不发给后端；没有记录或内容损坏时用默认；“恢复默认”删除记录。其他标签页修改时通过 `storage` 事件同步。带入按钮的悬停说明随设置变化。
 
 ## 7. 实时同步（`syncImagesSilently`、`scheduleSilentImageSync`、`scheduleImageCalibration`、`connectImageEvents`、`handleImageEvent`、`mergeImageItems`）
 
@@ -159,7 +163,7 @@
 - 单键条件：无 Ctrl / ⌘ / Alt（不检查 Shift，大小写都算），非按住重复（`repeat`），焦点不在“文本输入类控件”中。文本输入类控件 = input（包括复选框）、select、textarea、`contenteditable` 不为 `false` 的元素及其后代、`role="textbox"`。
 - 输入法组字中（`isComposing`）忽略所有快捷键。
 - 切换文件夹弹窗打开时忽略所有快捷键。
-- 统计或数据筛查弹窗打开时：对 Ctrl/⌘+S、Ctrl/⌘+Enter、Alt+←/→ 调用 `preventDefault` 但不执行；其余按键都不处理。
+- 统计、数据筛查或带入设置弹窗打开时：对 Ctrl/⌘+S、Ctrl/⌘+Enter、Alt+←/→ 调用 `preventDefault` 但不执行；其余按键都不处理。
 - 所有被处理的快捷键都 `preventDefault`。
 
 ## 10. 删除（`deleteCurrentImage`、`applyDeletedImageState`）
@@ -174,7 +178,7 @@
 
 ## 11. 数据筛查（`renderAnnotationFilterFields`、`readAnnotationFilters`、`matchesAnnotationFilters`、`commitAnnotationFilters`、`reconcileFilteredSelection`）
 
-- 每个字段一个模式下拉框：不限 / 默认值（括号内显示默认值：null 或空为“未指定”，数组用“、”连接）/ 指定值（多选字段为“包含任一所选值”，其余为“等于指定值”）；食物名称、菜谱名称、设备型号另有“已填写（非空且非“无”）”；食物名称、菜谱名称另有“包含关键词”；层位另有“多层（勾选两层及以上）”“单层（只勾一层）”（重写后新增，见 DECISIONS）。值输入区仅在“指定值”“包含关键词”时显示。元素 id：`annotationFilterMode_{字段}`、`annotationFilterChoices_{字段}`、`annotationFilterValue_{字段}`。
+- 每个字段一个模式下拉框：不限 / 默认值（括号内显示默认值：null 或空为“未指定”，数组用“、”连接）/ 指定值（多选字段为“包含任一所选值”，其余为“等于指定值”）；食物名称、菜谱名称、菜谱食材列表、设备型号、数据类型另有“已填写（非空且非“无”）”；食物名称、菜谱名称、菜谱食材列表另有“包含关键词”（值为 null 时按空字符串）；层位另有“多层（勾选两层及以上）”“单层（只勾一层）”（重写后新增，见 DECISIONS）。值输入区仅在“指定值”“包含关键词”时显示。元素 id：`annotationFilterMode_{字段}`、`annotationFilterChoices_{字段}`、`annotationFilterValue_{字段}`。
 - 读取条件时的校验文案见 legacy（多选未选值、单值为空、数值无效三种）。
 - 匹配：
   - 没有条件时全部匹配；有条件时 JSON 异常的图像一律不匹配。

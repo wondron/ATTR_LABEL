@@ -165,7 +165,7 @@ class LinuxStatisticsTests(unittest.TestCase):
                     },
                 )
                 self.assertEqual(payload["directory_generation"], 0)
-                self.assertEqual(len(payload["fields"]), 11)
+                self.assertEqual(len(payload["fields"]), 13)
                 recipe_name = next(
                     field for field in payload["fields"] if field["name"] == "recipe_name"
                 )

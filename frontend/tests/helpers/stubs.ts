@@ -33,6 +33,8 @@ type StubOptions = {
   fetchImpl: typeof fetch
   confirmValue: () => boolean
   confirms: string[]
+  /** window.alert 的内容；不传时只是不弹出。 */
+  alerts?: string[]
   sources: FakeEventSource[]
   downloads: DownloadRecord[]
 }
@@ -41,6 +43,7 @@ export function installBrowserStubs(options: StubOptions): () => void {
   const previousFetch = globalThis.fetch
   const previousEventSource = globalThis.EventSource
   const previousConfirm = window.confirm
+  const previousAlert = window.alert
   const previousCreateObjectURL = URL.createObjectURL
   const previousRevokeObjectURL = URL.revokeObjectURL
   const previousAnchorClick = HTMLAnchorElement.prototype.click
@@ -57,6 +60,10 @@ export function installBrowserStubs(options: StubOptions): () => void {
   window.confirm = (message?: string) => {
     options.confirms.push(String(message ?? ''))
     return options.confirmValue()
+  }
+
+  window.alert = (message?: string) => {
+    options.alerts?.push(String(message ?? ''))
   }
 
   URL.createObjectURL = () => 'blob:test-download'
@@ -76,6 +83,8 @@ export function installBrowserStubs(options: StubOptions): () => void {
     globalThis.fetch = previousFetch
     globalThis.EventSource = previousEventSource
     window.confirm = previousConfirm
+    window.alert = previousAlert
+    window.localStorage.clear()
     URL.createObjectURL = previousCreateObjectURL
     URL.revokeObjectURL = previousRevokeObjectURL
     HTMLAnchorElement.prototype.click = previousAnchorClick

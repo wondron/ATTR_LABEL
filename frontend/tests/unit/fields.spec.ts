@@ -18,10 +18,12 @@ describe('DEFAULT_OPTIONS', () => {
 })
 
 describe('FIELD_NAMES and FIELD_LABELS', () => {
-  it('lists all eleven field names with Chinese labels', () => {
-    expect(FIELD_NAMES).toHaveLength(11)
+  it('lists all thirteen field names with Chinese labels', () => {
+    expect(FIELD_NAMES).toHaveLength(13)
     expect(FIELD_LABELS.food_name).toBe('食物名称')
     expect(FIELD_LABELS.accessory_type).toBe('附件类型')
+    expect(FIELD_LABELS.recipe_ingredients).toBe('菜谱食材列表')
+    expect(FIELD_LABELS.data_type).toBe('数据类型')
     expect(FALLBACK_FIELD_DEFINITIONS.map((item) => item.name)).toEqual([...FIELD_NAMES])
   })
 })
@@ -45,6 +47,20 @@ describe('resolveFieldOptions', () => {
     const options = resolveFieldOptions(null)
     expect(options.accessory_type).toContain('小炸篮')
     expect(options.rack_level[0]).toBe('无')
+    expect(options.data_type).toEqual(['无', '计划外'])
+  })
+
+  it('reads configured data types and always puts 无 first', () => {
+    const options = resolveFieldOptions({
+      annotation_version: '1.7',
+      data_dir: '/data',
+      allowed_data_roots: [],
+      directory_generation: 0,
+      fields: [
+        { name: 'data_type', label: '数据类型', type: 'select', json_type: 'string', multiple: false, default: '无', options: ['计划外', '补拍', '无'] },
+      ],
+    })
+    expect(options.data_type).toEqual(['无', '计划外', '补拍'])
   })
 
   it('lets field options and defaults from config override the built-ins', () => {

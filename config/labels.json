@@ -1,8 +1,9 @@
 {
-  "_说明": "标注台的型号、容器、附件类别和各字段默认值，修改后重启服务生效。容器、附件、层位的“无”，附件的“遮挡”，以及型号的“未知”“无”是工具内置取值，由程序自动加入，不要写在下面的列表里。层位选项按 device_models 中最大的 rack_count 自动生成（0 为底板层）。",
+  "_说明": "标注台的型号、容器、附件类别、数据类型和各字段默认值，修改后重启服务生效。容器、附件、层位、数据类型的“无”，附件的“遮挡”，以及型号的“未知”“无”是工具内置取值，由程序自动加入，不要写在下面的列表里。层位选项按 device_models 中最大的 rack_count 自动生成（0 为底板层）。",
   "_新增型号": "在 device_models 末尾追加 {\"name\", \"rack_count\", \"floor_usable\"}；同时在 dinov3_machine 的 configs/device_profile.json 中补充该型号（rack_count、floor_usable、cavity_group、accessories），否则训练会因型号未知而报错。",
   "_新增类别": "容器、附件类别会成为训练的输出类别；增删或调整顺序后，需要同步 dinov3_machine 配置中的 labels.container / labels.accessory 并重新训练。",
-  "_默认值": "defaults 是新建标注时表单预填的值；读取已有 JSON 缺失的字段时仍按固定规则处理，不受这里影响。型号默认 null 表示“未指定”。",
+  "_数据类型": "data_types 是“数据类型”的可选值（单选），顺序即界面中的顺序，可以为空列表；删除某个值前先确认没有图片使用它，否则这些 JSON 会显示“JSON 异常”。",
+  "_默认值": "defaults 是新建标注时表单预填的值；读取已有 JSON 缺失的字段时仍按固定规则处理，不受这里影响。型号默认 null 表示“未指定”；菜谱食材列表默认 null 表示空。",
   "device_models": [
     {"name": "C9277A", "rack_count": 5, "floor_usable": true},
     {"name": "CQ09-i9", "rack_count": 3, "floor_usable": true},
@@ -35,9 +36,13 @@
     "旋转烤串",
     "炸烤盘"
   ],
+  "data_types": [
+    "计划外"
+  ],
   "defaults": {
     "food_name": "无",
     "recipe_name": "无",
+    "recipe_ingredients": null,
     "food_count": null,
     "quality": null,
     "main_food_quality": null,
@@ -46,6 +51,7 @@
     "container_type": ["无"],
     "accessory_type": ["无"],
     "rack_level": ["无"],
-    "food_size": null
+    "food_size": null,
+    "data_type": "无"
   }
 }

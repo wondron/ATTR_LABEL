@@ -13,15 +13,17 @@ from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Font
+from openpyxl.utils import get_column_letter
 
 from backend.repositories.annotation_repository import AnnotationRepository, InvalidAnnotationFileError, RepositoryError
 from backend.services.watcher import DirectorySyncService
 
 
 EXCEL_HEADERS = (
-    "照片文件名", "食物名称", "菜谱名称", "食物数量", "总重量", "主食材重量", "含水质量", "设备型号",
-    "容器类型", "附件类型", "层位", "食物尺寸",
+    "照片文件名", "食物名称", "菜谱名称", "菜谱食材列表", "食物数量", "总重量", "主食材重量", "含水质量", "设备型号",
+    "容器类型", "附件类型", "层位", "食物尺寸", "数据类型",
 )
+COLUMN_WIDTHS = (42, 26, 26, 30, 14, 16, 16, 16, 18, 30, 30, 16, 16, 14)
 
 
 class NoAnnotatedDataError(RepositoryError):
@@ -51,9 +53,8 @@ def _write_workbook(rows: list[list[Any]], path: Path) -> None:
     workbook = Workbook(write_only=True)
     sheet = workbook.create_sheet("已标注数据")
     sheet.freeze_panes = "B2"
-    widths = (42, 26, 26, 14, 16, 16, 16, 18, 30, 30, 16, 16)
-    for index, width in enumerate(widths):
-        sheet.column_dimensions[chr(ord("A") + index)].width = width
+    for index, width in enumerate(COLUMN_WIDTHS, start=1):
+        sheet.column_dimensions[get_column_letter(index)].width = width
     headers = [WriteOnlyCell(sheet, value=label) for label in EXCEL_HEADERS]
     for cell in headers:
         cell.font = Font(bold=True)
@@ -68,7 +69,7 @@ def _write_workbook(rows: list[list[Any]], path: Path) -> None:
                     cell.data_type = "s"
                 cells.append(cell)
             sheet.append(cells)
-        sheet.auto_filter.ref = f"A1:L{len(rows) + 1}"
+        sheet.auto_filter.ref = f"A1:{get_column_letter(len(EXCEL_HEADERS))}{len(rows) + 1}"
     finally:
         # write_only 工作表自身使用临时文件；save 会完成并释放这些文件。
         try:
@@ -109,10 +110,11 @@ def create_export_archive(
                         continue
                     values = document.annotations
                     row = [
-                        image_id, values.food_name, values.recipe_name, values.food_count, values.quality,
+                        image_id, values.food_name, values.recipe_name, values.recipe_ingredients,
+                        values.food_count, values.quality,
                         values.main_food_quality, values.water_quality, values.device_model,
                         values.container_type, values.accessory_type,
-                        values.rack_level, values.food_size,
+                        values.rack_level, values.food_size, values.data_type,
                     ]
                     rows.append([_excel_value(value, image_id) for value in row])
                     # 路径来自仓库的安全相对 ID；保留子目录以区分同名照片。

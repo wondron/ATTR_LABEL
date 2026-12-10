@@ -1,6 +1,7 @@
 export type FieldName =
   | 'food_name'
   | 'recipe_name'
+  | 'recipe_ingredients'
   | 'food_count'
   | 'quality'
   | 'main_food_quality'
@@ -10,10 +11,12 @@ export type FieldName =
   | 'accessory_type'
   | 'rack_level'
   | 'food_size'
+  | 'data_type'
 
 export interface AnnotationValues {
   food_name: string
   recipe_name: string
+  recipe_ingredients: string | null // 菜谱食材列表：只能有中文和空格，例如“苹果 香蕉 葡萄”；空为 null
   food_count: number | null
   quality: number | null
   main_food_quality: number | null
@@ -23,6 +26,7 @@ export interface AnnotationValues {
   accessory_type: string[]
   rack_level: string[]
   food_size: number | null
+  data_type: string // 取值见 fields 中 data_type 的 options，默认“无”
 }
 
 export interface AnnotationDocument {

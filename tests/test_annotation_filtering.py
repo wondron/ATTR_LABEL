@@ -66,6 +66,7 @@ class AnnotationFilteringTests(unittest.TestCase):
             {
                 "food_name": "包子",
                 "recipe_name": "无",
+                "recipe_ingredients": None,
                 "food_count": 0,
                 "quality": 123.5,
                 "main_food_quality": None,
@@ -75,6 +76,7 @@ class AnnotationFilteringTests(unittest.TestCase):
                 "accessory_type": ["无"],
                 "rack_level": ["0", "2"],
                 "food_size": 8,
+                "data_type": "无",
             },
         )
 

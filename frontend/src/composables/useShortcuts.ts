@@ -31,6 +31,7 @@ function onKeydown(event: KeyboardEvent): void {
   const modifier = event.ctrlKey || event.metaKey
   const key = event.key.toLowerCase()
   const filterOrStatsOpen = dialogOpen('statisticsDialog') || dialogOpen('annotationFilterDialog')
+    || dialogOpen('carrySettingsDialog')
 
   if (filterOrStatsOpen) {
     const reservedShortcut =
@@ -83,7 +84,7 @@ function onKeydown(event: KeyboardEvent): void {
     }
     if (key === 'r') {
       event.preventDefault()
-      void workspace.saveAnnotation(true, { carryNames: true })
+      void workspace.saveAnnotation(true, { carry: true })
       return
     }
   }

@@ -15,6 +15,7 @@ class AnnotationValues(BaseModel):
 
     food_name: str = "无"
     recipe_name: str = "无"
+    recipe_ingredients: str | None = None  # 菜谱食材列表：只能有中文和空格，例如“苹果 香蕉 葡萄”
     food_count: int | None = Field(default=None, ge=0)
     quality: float | None = None
     main_food_quality: float | None = None
@@ -24,6 +25,7 @@ class AnnotationValues(BaseModel):
     accessory_type: list[str] = Field(default_factory=lambda: ["无"])
     rack_level: list[str] = Field(default_factory=lambda: ["无"])
     food_size: int | None = Field(default=None, gt=0)
+    data_type: str = "无"  # 取值见 config/labels.json 的 data_types，另有内置的“无”
 
     @model_validator(mode="before")
     @classmethod
@@ -88,9 +90,11 @@ class SaveAnnotationRequest(BaseModel):
 
         require_exact_type("food_name", str, "字符串")
         require_exact_type("recipe_name", str, "字符串")
+        require_exact_type("recipe_ingredients", str, "字符串", nullable=True)
         require_exact_type("food_count", int, "整数", nullable=True)
         require_exact_type("device_model", str, "字符串", nullable=True)
         require_exact_type("food_size", int, "整数", nullable=True)
+        require_exact_type("data_type", str, "字符串")
 
         for field_name in ("quality", "main_food_quality", "water_quality"):
             if field_name not in annotations or annotations[field_name] is None:

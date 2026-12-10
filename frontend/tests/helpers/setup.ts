@@ -1,3 +1,5 @@
+import { beforeEach } from 'vitest'
+
 function ensureDialogMethods(): void {
   const dialog = globalThis.HTMLDialogElement
   if (!dialog) {
@@ -21,3 +23,9 @@ function ensureDialogMethods(): void {
 }
 
 ensureDialogMethods()
+
+// 本机设置（如带入哪些属性）存在 localStorage 中；每个用例从空白开始，用例可以在挂载前写入
+beforeEach(() => {
+  // 部分用例在 node 环境中运行，没有 window
+  if (typeof window !== 'undefined') window.localStorage.clear()
+})

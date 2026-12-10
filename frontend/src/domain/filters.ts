@@ -38,8 +38,8 @@ const NUMERIC_FIELDS: FieldName[] = [
   'food_size',
 ]
 const DECIMAL_FIELDS: FieldName[] = ['quality', 'main_food_quality', 'water_quality']
-const FILLED_FIELDS: FieldName[] = ['food_name', 'recipe_name', 'device_model']
-const KEYWORD_FIELDS: FieldName[] = ['food_name', 'recipe_name']
+const FILLED_FIELDS: FieldName[] = ['food_name', 'recipe_name', 'recipe_ingredients', 'device_model', 'data_type']
+const KEYWORD_FIELDS: FieldName[] = ['food_name', 'recipe_name', 'recipe_ingredients']
 // 多层摆放时标注勾选实际各层，训练只用最上层；按勾选的层数筛查，便于集中复核多层图片
 const LEVEL_COUNT_FIELDS: FieldName[] = ['rack_level']
 const MODE_LABELS: Partial<Record<FilterMode, string>> = {
@@ -129,7 +129,7 @@ export function matchesAnnotationFilters(
     if (condition.mode === 'single_level') return rackLevelCount(value) === 1
     if (condition.values) return Array.isArray(value) && condition.values.some((entry) => value.includes(entry))
     if (condition.mode === 'contains') {
-      return String(value)
+      return String(value ?? '')
         .toLocaleLowerCase('zh-CN')
         .includes(String(condition.value).toLocaleLowerCase('zh-CN'))
     }

@@ -174,7 +174,7 @@ onUnmounted(() => {
                 :type="field.numeric ? 'number' : 'text'"
                 :step="field.decimal ? 'any' : '1'"
                 :min="field.name === 'food_count' ? '0' : field.name === 'food_size' ? '1' : undefined"
-                :placeholder="field.numeric ? '输入数值' : '输入食物名称'"
+                :placeholder="field.numeric ? '输入数值' : field.name === 'recipe_ingredients' ? '输入食材，例如：苹果' : '输入食物名称'"
                 :disabled="valuesHidden(field.name)"
                 :value="draft[field.name]?.value != null ? String(draft[field.name]?.value) : ''"
                 @input="onValueInput(field.name, ($event.target as HTMLInputElement).value)"

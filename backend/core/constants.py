@@ -1,4 +1,4 @@
-"""应用常量与前端字段配置。型号、容器、附件类别和各字段默认值来自 config/labels.json。"""
+"""应用常量与前端字段配置。型号、容器、附件类别、数据类型和各字段默认值来自 config/labels.json。"""
 
 from __future__ import annotations
 
@@ -42,6 +42,7 @@ DEVICE_MODELS = LABEL_CONFIG.device_names
 # 型号字段除具体型号外还有“未知”（其他厂商的一体机）和“无”（不是一体机内部）；null 表示“未指定”（待核实）。
 DEVICE_CHOICES = LABEL_CONFIG.device_choices
 DEVICE_RACK_RULES = LABEL_CONFIG.rack_rules  # 型号 → (导轨层数, 能否直接放底板)
+DATA_TYPES = LABEL_CONFIG.data_type_options  # “无”+ 配置中的数据类型（如“计划外”）
 _DEFAULTS = LABEL_CONFIG.defaults
 
 FIELD_DEFINITIONS = (
@@ -60,6 +61,16 @@ FIELD_DEFINITIONS = (
         "json_type": "string",
         "multiple": False,
         "default": _DEFAULTS["recipe_name"],
+    },
+    {
+        # 只能有中文和空格，食材之间用一个空格分开，例如“苹果 香蕉 葡萄”
+        "name": "recipe_ingredients",
+        "label": "菜谱食材列表",
+        "type": "text",
+        "json_type": "string | null",
+        "multiple": False,
+        "nullable": True,
+        "default": _DEFAULTS["recipe_ingredients"],
     },
     {
         "name": "food_count",
@@ -142,5 +153,14 @@ FIELD_DEFINITIONS = (
         "multiple": False,
         "nullable": True,
         "default": _DEFAULTS["food_size"],
+    },
+    {
+        "name": "data_type",
+        "label": "数据类型",
+        "type": "select",
+        "json_type": "string",
+        "multiple": False,
+        "default": _DEFAULTS["data_type"],
+        "options": list(DATA_TYPES),
     },
 )

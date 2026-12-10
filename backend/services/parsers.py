@@ -10,7 +10,16 @@ from collections.abc import Iterable, Mapping
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from backend.core.constants import ACCESSORY_TYPES, CONTAINER_TYPES, DEVICE_CHOICES, DEVICE_UNKNOWN, RACK_LEVELS
+from backend.core.constants import (
+    ACCESSORY_TYPES,
+    CONTAINER_TYPES,
+    DATA_TYPES,
+    DEVICE_CHOICES,
+    DEVICE_UNKNOWN,
+    NONE_OPTION,
+    RACK_LEVELS,
+)
+from backend.core.ingredients import normalize_recipe_ingredients
 
 
 TSV_FIELDS = (
@@ -184,6 +193,18 @@ def normalize_device_model(value: Any) -> str | None:
     return normalized
 
 
+def normalize_data_type(value: Any) -> str:
+    """单选；缺失或空白为“无”，其余必须是 config/labels.json 中配置的数据类型。"""
+    if value is None:
+        return NONE_OPTION
+    if not isinstance(value, str):
+        raise ValueError("data_type 必须是字符串。")
+    normalized = value.strip() or NONE_OPTION
+    if normalized not in DATA_TYPES:
+        raise ValueError(f"data_type 包含不支持的值：{normalized!r}")
+    return normalized
+
+
 def _as_text_items(value: Any, field_name: str) -> list[str]:
     if value is None:
         return ["无"]
@@ -273,6 +294,7 @@ def normalize_annotations(raw: Mapping[str, Any]) -> dict[str, Any]:
     return {
         "food_name": food_name,
         "recipe_name": recipe_name,
+        "recipe_ingredients": normalize_recipe_ingredients(raw.get("recipe_ingredients")),
         "food_count": normalize_food_count(raw.get("food_count")),
         "quality": normalize_quality(raw.get("quality")),
         "main_food_quality": normalize_quality(raw.get("main_food_quality"), "main_food_quality"),
@@ -294,6 +316,7 @@ def normalize_annotations(raw: Mapping[str, Any]) -> dict[str, Any]:
             field_name="rack_level",
         ),
         "food_size": normalize_food_size(raw.get("food_size")),
+        "data_type": normalize_data_type(raw.get("data_type")),
     }
 
 

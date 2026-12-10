@@ -1,9 +1,12 @@
 import type { AnnotationValues, ConfigResponse, FieldDefinition, FieldName } from '@/api/types'
 import { BUILTIN_DEFAULTS, type FieldOptions } from './fields'
+import { normaliseIngredients, recipeIngredientsError } from './ingredients'
 
 export type AnnotationDraft = {
   food_name: string
   recipe_name: string
+  /** 输入框中的原文；保存时把空白统一为一个半角空格，空为 null。 */
+  recipe_ingredients: string
   food_count: string
   quality: string
   main_food_quality: string
@@ -13,6 +16,7 @@ export type AnnotationDraft = {
   accessory_type: string[]
   rack_level: string[]
   food_size: string
+  data_type: string
 }
 
 export type ValidationErrors = Partial<Record<FieldName, string>>
@@ -41,6 +45,8 @@ export function normaliseAnnotations(input?: Partial<Record<string, unknown>> | 
   const mainFoodQuality = source.main_food_quality
   const waterQuality = source.water_quality
   const deviceModel = source.device_model
+  const ingredients = source.recipe_ingredients
+  const dataType = source.data_type == null ? '' : String(source.data_type).trim()
   let foodName = source.food_name == null ? '无' : String(source.food_name).trim()
   if (!foodName) foodName = '无'
   let foodSize: unknown = source.food_size
@@ -50,6 +56,7 @@ export function normaliseAnnotations(input?: Partial<Record<string, unknown>> | 
   return {
     food_name: foodName,
     recipe_name: source.recipe_name == null ? '无' : String(source.recipe_name).trim() || '无',
+    recipe_ingredients: ingredients == null ? '' : normaliseIngredients(String(ingredients)),
     food_count: count == null || count === '' || count === '无' ? '' : String(count).trim(),
     quality: quality == null || quality === '无' ? '' : String(quality).trim(),
     main_food_quality: mainFoodQuality == null || mainFoodQuality === '无' ? '' : String(mainFoodQuality).trim(),
@@ -60,6 +67,7 @@ export function normaliseAnnotations(input?: Partial<Record<string, unknown>> | 
     accessory_type: normaliseMulti(source.accessory_type, ['无']),
     rack_level: normaliseMulti(rackValue, ['无']),
     food_size: foodSize == null || foodSize === '' || foodSize === '无' ? '' : String(foodSize).trim(),
+    data_type: dataType || '无',
   }
 }
 
@@ -80,6 +88,7 @@ export function serialiseAnnotations(draft: AnnotationDraft): AnnotationValues {
   return {
     food_name: String(draft.food_name),
     recipe_name: draft.recipe_name || '无',
+    recipe_ingredients: normaliseIngredients(draft.recipe_ingredients) || null,
     food_count: nullableNumber(draft.food_count),
     quality: nullableNumber(draft.quality),
     main_food_quality: nullableNumber(draft.main_food_quality),
@@ -89,6 +98,7 @@ export function serialiseAnnotations(draft: AnnotationDraft): AnnotationValues {
     accessory_type: draft.accessory_type.map(String),
     rack_level: draft.rack_level.map(String),
     food_size: nullableNumber(draft.food_size),
+    data_type: draft.data_type || '无',
   }
 }
 
@@ -97,6 +107,9 @@ export function validateDraft(draft: AnnotationDraft, options: FieldOptions): Va
   if (!String(draft.food_name).trim()) {
     errors.food_name = '请填写主要食物名称。'
   }
+
+  const ingredientsError = recipeIngredientsError(draft.recipe_ingredients)
+  if (ingredientsError) errors.recipe_ingredients = ingredientsError
 
   if (draft.food_count !== '') {
     const count = Number(draft.food_count)
@@ -151,13 +164,9 @@ export function validateDraft(draft: AnnotationDraft, options: FieldOptions): Va
     }
   }
 
+  if (!options.data_type.includes(draft.data_type)) {
+    errors.data_type = '请选择有效的数据类型。'
+  }
+
   return errors
-}
-
-/** “保存并带入下一张”带到下一张的字段：食物名称、菜谱名称和设备型号。 */
-export type CarriedValues = Pick<AnnotationDraft, 'food_name' | 'recipe_name' | 'device_model'>
-
-export function carriedNames(source: Partial<Record<string, unknown>> | AnnotationDraft | null | undefined): CarriedValues {
-  const values = normaliseAnnotations(source as Partial<Record<string, unknown>> | null)
-  return { food_name: values.food_name, recipe_name: values.recipe_name, device_model: values.device_model }
 }

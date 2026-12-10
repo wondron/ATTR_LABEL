@@ -37,6 +37,7 @@ export const DEFAULT_OPTIONS = Object.freeze({
   ],
   rack_level: ['0', '1', '2', '3', '4', '5', '无'],
   device_model: ['C9277A', 'CQ09-i9', 'C87-i7Pro', 'CT7A-C2U', '未知', '无'],
+  data_type: ['无', '计划外'],
 })
 
 /** 设备型号下拉框中非具体型号的说明；保存的值仍是原字符串，未指定保存为 null。 */
@@ -52,6 +53,7 @@ export type FieldOptions = Record<OptionField, string[]>
 export const FIELD_NAMES = [
   'food_name',
   'recipe_name',
+  'recipe_ingredients',
   'food_count',
   'quality',
   'main_food_quality',
@@ -61,11 +63,13 @@ export const FIELD_NAMES = [
   'accessory_type',
   'rack_level',
   'food_size',
+  'data_type',
 ] as const satisfies readonly FieldName[]
 
 export const FIELD_LABELS: Record<FieldName, string> = {
   food_name: '食物名称',
   recipe_name: '菜谱名称',
+  recipe_ingredients: '菜谱食材列表',
   food_count: '食物数量',
   quality: '总重量（g）',
   main_food_quality: '主食材重量（g）',
@@ -75,11 +79,13 @@ export const FIELD_LABELS: Record<FieldName, string> = {
   accessory_type: '附件类型',
   rack_level: '层位',
   food_size: '食物尺寸',
+  data_type: '数据类型',
 }
 
 export const BUILTIN_DEFAULTS = {
   food_name: '无',
   recipe_name: '无',
+  recipe_ingredients: null,
   food_count: null,
   quality: null,
   main_food_quality: null,
@@ -89,6 +95,7 @@ export const BUILTIN_DEFAULTS = {
   accessory_type: ['无'],
   rack_level: ['无'],
   food_size: null,
+  data_type: '无',
 } as const
 
 export const FALLBACK_FIELD_DEFINITIONS: FieldDefinition[] = [
@@ -107,6 +114,15 @@ export const FALLBACK_FIELD_DEFINITIONS: FieldDefinition[] = [
     json_type: 'string',
     multiple: false,
     default: '无',
+  },
+  {
+    name: 'recipe_ingredients',
+    label: FIELD_LABELS.recipe_ingredients,
+    type: 'text',
+    json_type: 'string | null',
+    multiple: false,
+    nullable: true,
+    default: null,
   },
   {
     name: 'food_count',
@@ -190,6 +206,15 @@ export const FALLBACK_FIELD_DEFINITIONS: FieldDefinition[] = [
     nullable: true,
     default: null,
   },
+  {
+    name: 'data_type',
+    label: FIELD_LABELS.data_type,
+    type: 'select',
+    json_type: 'string',
+    multiple: false,
+    default: '无',
+    options: [...DEFAULT_OPTIONS.data_type],
+  },
 ]
 
 export function cloneOptions(source: Record<OptionField, readonly string[]>): FieldOptions {
@@ -198,6 +223,7 @@ export function cloneOptions(source: Record<OptionField, readonly string[]>): Fi
     accessory_type: [...source.accessory_type],
     rack_level: [...source.rack_level],
     device_model: [...source.device_model],
+    data_type: [...source.data_type],
   }
 }
 
@@ -258,6 +284,7 @@ export function resolveFieldOptions(config?: ConfigResponse | null): FieldOption
     accessory_type: normaliseOptionList(findOptionArray(config, 'accessory_type', ['accessory_types']), true),
     rack_level: normaliseOptionList(findOptionArray(config, 'rack_level', ['rack_levels', 'rack_level']), true),
     device_model: normaliseOptionList(findOptionArray(config, 'device_model', ['device_models']), false),
+    data_type: normaliseOptionList(findOptionArray(config, 'data_type', ['data_types']), true),
   }
 }
 

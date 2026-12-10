@@ -24,6 +24,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 const emptyAnnotations: AnnotationValues = {
   food_name: '无',
   recipe_name: '无',
+  recipe_ingredients: null,
   food_count: null,
   quality: null,
   main_food_quality: null,
@@ -33,6 +34,7 @@ const emptyAnnotations: AnnotationValues = {
   accessory_type: ['无'],
   rack_level: ['无'],
   food_size: null,
+  data_type: '无',
 }
 
 describe('resource modules', () => {

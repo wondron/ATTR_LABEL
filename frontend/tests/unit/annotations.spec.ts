@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  carriedNames,
   createEmptyAnnotations,
   normaliseAnnotations,
   normaliseMulti,
@@ -118,13 +117,62 @@ describe('validateDraft', () => {
   })
 })
 
-describe('carriedNames', () => {
-  it('returns normalised food and recipe names and the device model, nothing else', () => {
-    expect(carriedNames({ food_name: ' 包子 ', recipe_name: '', device_model: ' C9277A ', food_count: 3 })).toEqual({
-      food_name: '包子',
-      recipe_name: '无',
-      device_model: 'C9277A',
+describe('recipe_ingredients', () => {
+  it('defaults to empty and is saved as null when blank', () => {
+    const draft = createEmptyAnnotations(null)
+    expect(draft.recipe_ingredients).toBe('')
+    draft.food_name = '包子'
+    expect(validateDraft(draft, options)).toEqual({})
+    expect(serialiseAnnotations(draft).recipe_ingredients).toBe(null)
+    draft.recipe_ingredients = ' \u3000 '
+    expect(serialiseAnnotations(draft).recipe_ingredients).toBe(null)
+  })
+
+  it('loads and saves ingredients separated by one half-width space', () => {
+    const draft = normaliseAnnotations({ food_name: '包子', recipe_ingredients: '  苹果\u3000香蕉  葡萄 ' })
+    expect(draft.recipe_ingredients).toBe('苹果 香蕉 葡萄')
+    draft.recipe_ingredients = ' 苹果  香蕉\t'
+    expect(validateDraft(draft, options)).toEqual({})
+    expect(serialiseAnnotations(draft).recipe_ingredients).toBe('苹果 香蕉')
+  })
+
+  it('rejects Chinese and English punctuation, letters, digits and invisible characters', () => {
+    const draft = normaliseAnnotations({ food_name: '包子' })
+    for (const [value, message] of [
+      ['苹果，香蕉', '只能有中文和空格，不能有“，”。'],
+      ['苹果,香蕉', '只能有中文和空格，不能有“,”。'],
+      ['苹果、香蕉；葡萄。', '只能有中文和空格，不能有“、”“；”“。”。'],
+      ['apple', '只能有中文和空格，不能有“a”“p”“l”“e”。'],
+      ['鸡蛋2个', '只能有中文和空格，不能有“2”。'],
+      ['苹果\u200b香蕉', '只能有中文和空格，不能有不可见字符 U+200B。'],
+      ['abcdefg', '只能有中文和空格，不能有“a”“b”“c”“d”“e”等。'],
+    ] as const) {
+      draft.recipe_ingredients = value
+      expect([value, validateDraft(draft, options)]).toEqual([value, { recipe_ingredients: message }])
+    }
+  })
+})
+
+describe('data_type', () => {
+  it('defaults to 无, takes the configured default, and must be one of the options', () => {
+    expect(options.data_type).toEqual(['无', '计划外'])
+    const draft = createEmptyAnnotations(null)
+    expect(draft.data_type).toBe('无')
+    expect(normaliseAnnotations({ data_type: ' 计划外 ' }).data_type).toBe('计划外')
+    expect(normaliseAnnotations({ data_type: '' }).data_type).toBe('无')
+    const configured = createEmptyAnnotations({
+      annotation_version: '1.7',
+      data_dir: '/data',
+      allowed_data_roots: [],
+      directory_generation: 0,
+      fields: [{ name: 'data_type', default: '计划外' } as FieldDefinition],
     })
-    expect(carriedNames({ food_name: '包子' }).device_model).toBe(null)
+    expect(configured.data_type).toBe('计划外')
+    draft.food_name = '包子'
+    draft.data_type = '补拍'
+    expect(validateDraft(draft, options)).toEqual({ data_type: '请选择有效的数据类型。' })
+    draft.data_type = '计划外'
+    expect(validateDraft(draft, options)).toEqual({})
+    expect(serialiseAnnotations(draft).data_type).toBe('计划外')
   })
 })

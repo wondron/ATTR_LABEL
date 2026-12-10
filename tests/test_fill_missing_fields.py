@@ -30,12 +30,12 @@ FILL = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = FILL  # dataclass 解析字符串注解时需要模块已注册
 SPEC.loader.exec_module(FILL)
 
-# 早期只有这七个字段，没有 recipe_name、main_food_quality、water_quality、device_model
+# 早期只有这七个字段，没有 recipe_name、recipe_ingredients、main_food_quality、water_quality、device_model、data_type
 OLD_ANNOTATIONS = {
     "food_name": "包子", "food_count": 2, "quality": 663.7, "container_type": ["无"],
     "accessory_type": ["烤盘"], "rack_level": ["5"], "food_size": None,
 }
-NEW_FIELDS = ["recipe_name", "main_food_quality", "water_quality", "device_model"]
+NEW_FIELDS = ["recipe_name", "recipe_ingredients", "main_food_quality", "water_quality", "device_model", "data_type"]
 
 
 class FillMissingFieldsTests(unittest.TestCase):
@@ -93,7 +93,10 @@ class FillMissingFieldsTests(unittest.TestCase):
         self.assertEqual(code, 0, output)
         after = self.read(old)
         added = {name: after["annotations"].pop(name) for name in NEW_FIELDS}
-        self.assertEqual(added, {"recipe_name": "无", "main_food_quality": None, "water_quality": None, "device_model": None})
+        self.assertEqual(added, {
+            "recipe_name": "无", "recipe_ingredients": None, "main_food_quality": None, "water_quality": None,
+            "device_model": None, "data_type": "无",
+        })
         self.assertEqual(after, before)  # 其余内容（含 updated_at、版本、未知字段）不变
         self.assertEqual(list(self.read(old)["annotations"]), [*FIELD_NAMES, "unknown_key"])
         self.assertEqual(AnnotationValues.model_validate(self.read(old)["annotations"]), readable_before)

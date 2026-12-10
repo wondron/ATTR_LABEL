@@ -2,11 +2,13 @@
 import { computed } from 'vue'
 import type { FieldDefinition } from '@/api/types'
 import { DEVICE_OPTION_LABELS, FALLBACK_FIELD_DEFINITIONS, fieldLabelTitle } from '@/domain/fields'
+import { INGREDIENTS_EXAMPLE } from '@/domain/ingredients'
 import { useEditorStore } from '@/stores/editor'
 import { useGuardsStore } from '@/stores/guards'
 import { useSessionStore } from '@/stores/session'
 import { useWorkspaceStore } from '@/stores/workspace'
 import ChoiceGroup from './ChoiceGroup.vue'
+import SingleChoiceGroup from './SingleChoiceGroup.vue'
 
 const editor = useEditorStore()
 const guards = useGuardsStore()
@@ -55,7 +57,7 @@ function deviceLabel(value: string): string {
 <template>
   <form id="annotationForm" novalidate>
     <fieldset id="annotationFields" :disabled="guards.fieldsetDisabled">
-      <legend class="sr-only">十一项属性</legend>
+      <legend class="sr-only">十三项属性</legend>
       <div class="field-section">
         <div class="field-row field-row--pair">
           <label class="field" for="foodNameInput" :class="{ 'has-error': Boolean(editor.fieldErrors.food_name) }">
@@ -96,6 +98,15 @@ function deviceLabel(value: string): string {
             <input id="foodSizeInput" name="food_size" type="number" min="1" step="1" inputmode="numeric" placeholder="正整数" autocomplete="off" aria-describedby="foodSizeHelp foodSizeError" :value="editor.draft.food_size" :aria-invalid="editor.fieldErrors.food_size ? 'true' : undefined" @input="workspace.updateField('food_size', ($event.target as HTMLInputElement).value)">
             <small class="field-help field-help--sr-only" id="foodSizeHelp">填写单个正整数，不添加单位；默认 <code data-json-default="food_size">{{ defaultText('food_size') || 'null' }}</code></small>
             <small class="field-error" id="foodSizeError">{{ editor.fieldErrors.food_size ?? '' }}</small>
+          </label>
+        </div>
+
+        <div class="field-row field-row--ingredients">
+          <label class="field" for="recipeIngredientsInput" :class="{ 'has-error': Boolean(editor.fieldErrors.recipe_ingredients) }">
+            <span class="field-label" data-field="recipe_ingredients" :title="titleFor('recipe_ingredients')">菜谱食材列表<em>只填中文，食材之间用空格分开</em></span>
+            <input id="recipeIngredientsInput" name="recipe_ingredients" type="text" :value="editor.draft.recipe_ingredients" :placeholder="`例如：${INGREDIENTS_EXAMPLE}`" autocomplete="off" spellcheck="false" aria-describedby="recipeIngredientsHelp recipeIngredientsError" :aria-invalid="editor.fieldErrors.recipe_ingredients ? 'true' : undefined" @input="workspace.updateField('recipe_ingredients', ($event.target as HTMLInputElement).value)" @change="workspace.checkRecipeIngredients()">
+            <small class="field-help field-help--sr-only" id="recipeIngredientsHelp">只能有中文和空格，不能有标点符号、英文字母或数字；空着保存为 null；默认 <code data-json-default="recipe_ingredients">{{ defaultText('recipe_ingredients') || 'null' }}</code></small>
+            <small class="field-error" id="recipeIngredientsError">{{ editor.fieldErrors.recipe_ingredients ?? '' }}</small>
           </label>
         </div>
 
@@ -143,6 +154,13 @@ function deviceLabel(value: string): string {
           <ChoiceGroup id="rackChoices" field="rack_level" :options="session.options.rack_level" :selected="editor.draft.rack_level" compact />
           <small class="field-help field-help--sr-only" id="rackLevelHelp">多选；默认 <code data-json-default="rack_level">{{ defaultText('rack_level') || '["无"]' }}</code></small>
           <small class="field-error" id="rackLevelError">{{ editor.fieldErrors.rack_level ?? '' }}</small>
+        </div>
+
+        <div class="field field--choice" :class="{ 'has-error': Boolean(editor.fieldErrors.data_type) }">
+          <span class="field-label" id="dataTypeLabel" data-field="data_type" :title="titleFor('data_type')">数据类型<em>单选</em></span>
+          <SingleChoiceGroup id="dataTypeChoices" field="data_type" aria-labelledby="dataTypeLabel" :options="session.options.data_type" :selected="editor.draft.data_type" />
+          <small class="field-help field-help--sr-only" id="dataTypeHelp">单选；默认 <code data-json-default="data_type">{{ defaultText('data_type') || '"无"' }}</code></small>
+          <small class="field-error" id="dataTypeError">{{ editor.fieldErrors.data_type ?? '' }}</small>
         </div>
       </div>
     </fieldset>

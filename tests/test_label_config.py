@@ -47,13 +47,16 @@ class LabelConfigTests(unittest.TestCase):
         )
         defaults = {field["name"]: field["default"] for field in constants.FIELD_DEFINITIONS}
         self.assertEqual(defaults, {
-            "food_name": "无", "recipe_name": "无", "food_count": None, "quality": None,
+            "food_name": "无", "recipe_name": "无", "recipe_ingredients": None, "food_count": None, "quality": None,
             "main_food_quality": None, "water_quality": None, "device_model": None,
             "container_type": ["无"], "accessory_type": ["无"], "rack_level": ["无"], "food_size": None,
+            "data_type": "无",
         })
         options = {field["name"]: field.get("options") for field in constants.FIELD_DEFINITIONS}
         self.assertEqual(options["device_model"], list(constants.DEVICE_CHOICES))
         self.assertEqual(options["rack_level"], list(constants.RACK_LEVELS))
+        self.assertEqual(constants.DATA_TYPES, ("无", "计划外"))
+        self.assertEqual(options["data_type"], ["无", "计划外"])
 
     def test_new_models_classes_and_defaults_come_from_the_file(self) -> None:
         raw = copy.deepcopy(self.base)
@@ -74,6 +77,23 @@ class LabelConfigTests(unittest.TestCase):
         self.assertEqual(config.defaults["accessory_type"], ["烤架", "遮挡"])  # “遮挡”可以和其他附件同时选
         self.assertEqual(config.defaults["quality"], 250.0)
         self.assertEqual(config.defaults["food_name"], "无")  # 没写的字段用内置默认值
+
+    def test_data_types_are_optional_and_their_defaults_are_checked(self) -> None:
+        raw = copy.deepcopy(self.base)
+        raw["data_types"].append("补拍")
+        raw["defaults"].update(data_type="补拍", recipe_ingredients="  苹果　香蕉 ")
+        config = self.load(raw)
+        self.assertEqual(config.data_type_options, ("无", "计划外", "补拍"))
+        self.assertEqual(config.defaults["data_type"], "补拍")
+        self.assertEqual(config.defaults["recipe_ingredients"], "苹果 香蕉")  # 空白统一为一个半角空格
+
+        raw = copy.deepcopy(self.base)
+        del raw["data_types"]
+        raw["defaults"].pop("data_type", None)
+        config = self.load(raw)  # 旧配置没有 data_types 时只有内置的“无”
+        self.assertEqual(config.data_type_options, ("无",))
+        self.assertEqual(config.defaults["data_type"], "无")
+        self.assertIsNone(config.defaults["recipe_ingredients"])
 
     def test_invalid_files_are_rejected_with_a_clear_reason(self) -> None:
         def mutated(edit):
@@ -97,6 +117,11 @@ class LabelConfigTests(unittest.TestCase):
             "不能与其他值同时选择": mutated(lambda r: r["defaults"].update(accessory_type=["无", "遮挡"])),
             "defaults.food_count": mutated(lambda r: r["defaults"].update(food_count=-1)),
             "defaults.quality": mutated(lambda r: r["defaults"].update(quality="重")),
+            "data_types 不能使用工具内置的取值“无”": mutated(lambda r: r["data_types"].append("无")),
+            "data_types 中有重复": mutated(lambda r: r["data_types"].append("计划外")),
+            "data_types 必须是名称列表": mutated(lambda r: r.update(data_types="计划外")),
+            "defaults.data_type 必须是": mutated(lambda r: r["defaults"].update(data_type="补拍")),
+            "defaults.recipe_ingredients": mutated(lambda r: r["defaults"].update(recipe_ingredients="苹果,香蕉")),
         }
         for message, raw in cases.items():
             with self.subTest(message=message), self.assertRaisesRegex(LabelConfigError, message):

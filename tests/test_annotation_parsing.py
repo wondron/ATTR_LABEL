@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -111,6 +112,74 @@ class AnnotationParsingTests(unittest.TestCase):
         device_field = next(field for field in FIELD_DEFINITIONS if field["name"] == "device_model")
         self.assertEqual(device_field["options"][-2:], ["未知", "无"])
         self.assertIsNone(device_field["default"])
+
+    def test_recipe_ingredients_allow_only_chinese_separated_by_spaces(self) -> None:
+        self.assertIsNone(AnnotationValues().recipe_ingredients)  # 默认为空
+        cases = (
+            (None, None),
+            ("", None),
+            ("  　 ", None),
+            ("苹果 香蕉 葡萄", "苹果 香蕉 葡萄"),
+            ("  苹果　香蕉\t\t葡萄  ", "苹果 香蕉 葡萄"),  # 全角空格、制表符和连续空格都算一个分隔
+            ("西红柿", "西红柿"),
+            ("𫚕鱼 䲟鱼", "𫚕鱼 䲟鱼"),  # 扩展区的汉字
+        )
+        for raw, expected in cases:
+            with self.subTest(raw=raw):
+                annotations = AnnotationValues.model_validate({"recipe_ingredients": raw})
+                self.assertEqual(annotations.recipe_ingredients, expected)
+        for raw, shown in (
+            ("苹果,香蕉", "“,”"),
+            ("苹果，香蕉", "“，”"),
+            ("苹果、香蕉；葡萄。", "“、”“；”“。”"),
+            ("apple 香蕉", "“a”“p”“l”“e”"),
+            ("ＸＯ酱", "“Ｘ”“Ｏ”"),
+            ("鸡蛋2", "“2”"),
+            ("番茄(大)", "“(”“)”"),
+            ("苹果​香蕉", "不可见字符 U+200B"),
+        ):
+            with self.subTest(raw=raw), self.assertRaisesRegex(
+                ValueError, re.escape(f"recipe_ingredients 只能有中文和空格，不能有{shown}"),
+            ):
+                AnnotationValues.model_validate({"recipe_ingredients": raw})
+        for raw in (123, True, ["苹果"]):
+            with self.subTest(raw=raw), self.assertRaisesRegex(ValueError, "recipe_ingredients"):
+                AnnotationValues.model_validate({"recipe_ingredients": raw})
+
+        request = SaveAnnotationRequest.model_validate({
+            "annotations": {"recipe_ingredients": " 苹果  香蕉 "}, "revision": "__missing__",
+        })
+        self.assertEqual(request.annotations.recipe_ingredients, "苹果 香蕉")
+        self.assertIsNone(SaveAnnotationRequest.model_validate({
+            "annotations": {"recipe_ingredients": None}, "revision": "__missing__",
+        }).annotations.recipe_ingredients)
+        for raw in (123, ["苹果"]):
+            with self.subTest(saved=raw), self.assertRaisesRegex(ValueError, "recipe_ingredients 必须是 字符串 或 null"):
+                SaveAnnotationRequest.model_validate({
+                    "annotations": {"recipe_ingredients": raw}, "revision": "__missing__",
+                })
+        field = next(field for field in FIELD_DEFINITIONS if field["name"] == "recipe_ingredients")
+        self.assertEqual((field["label"], field["type"], field["default"]), ("菜谱食材列表", "text", None))
+
+    def test_data_type_is_a_single_configured_choice_defaulting_to_none(self) -> None:
+        self.assertEqual(AnnotationValues().data_type, "无")
+        for raw, expected in ((None, "无"), ("", "无"), (" 无 ", "无"), ("计划外", "计划外"), (" 计划外 ", "计划外")):
+            with self.subTest(raw=raw):
+                self.assertEqual(AnnotationValues.model_validate({"data_type": raw}).data_type, expected)
+        for raw in ("补拍", ["计划外"], 1):
+            with self.subTest(raw=raw), self.assertRaisesRegex(ValueError, "data_type"):
+                AnnotationValues.model_validate({"data_type": raw})
+        request = SaveAnnotationRequest.model_validate({
+            "annotations": {"data_type": "计划外"}, "revision": "__missing__",
+        })
+        self.assertEqual(request.annotations.data_type, "计划外")
+        for raw in (None, ["计划外"]):
+            with self.subTest(saved=raw), self.assertRaisesRegex(ValueError, "data_type 必须是 字符串"):
+                SaveAnnotationRequest.model_validate({"annotations": {"data_type": raw}, "revision": "__missing__"})
+        field = next(field for field in FIELD_DEFINITIONS if field["name"] == "data_type")
+        self.assertEqual(field["options"], ["无", "计划外"])
+        self.assertEqual(field["default"], "无")
+        self.assertFalse(field["multiple"])
 
 
 if __name__ == "__main__":

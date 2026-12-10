@@ -1030,6 +1030,36 @@ h2 {
   flex: 1;
 }
 
+.carry-settings-dialog {
+  width: min(560px, calc(100vw - 32px));
+}
+
+.carry-settings-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  margin: 0 0 14px;
+  padding: 0;
+  border: 0;
+}
+
+.carry-settings-help {
+  margin: 0;
+}
+
+.carry-settings-warning {
+  margin: 10px 0 0;
+}
+
+.carry-settings-summary {
+  min-width: 0;
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 @media (max-width: 580px) {
   .annotation-filter-fields { grid-template-columns: minmax(0, 1fr); }
   .annotation-filter-body { padding: 12px; }
@@ -1162,6 +1192,11 @@ h2 {
 
 .field-row--weights {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* 菜谱食材列表可能较长，独占一行 */
+.field-row--ingredients {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .field {
@@ -1457,6 +1492,56 @@ h2 {
 .button--carry:hover:not(:disabled) {
   border-color: var(--quiet-line-hover);
   background: var(--quiet-hover);
+}
+
+/* 本机设置的带入属性和“带入设置”入口，紧挨在带入按钮下方 */
+.carry-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  margin-top: 7px;
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+/* 宽度记为 0 再伸展填满：勾选多项时文字变长，也不会把整个标注面板撑宽，放不下的用省略号 */
+.carry-summary-text {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.carry-settings-button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  color: var(--primary-dark);
+  background: var(--surface);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.carry-settings-button:hover {
+  border-color: var(--action-line-hover);
+  background: var(--primary-soft);
+}
+
+.carry-settings-button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 /* The remaining shortcuts (E and R are on their buttons) in one row. */
@@ -2148,6 +2233,17 @@ h2 {
     line-height: 18px;
   }
 
+  .carry-summary {
+    margin-top: 6px;
+    font-size: 11px;
+    line-height: 18px;
+  }
+
+  .carry-settings-button {
+    height: 20px;
+    font-size: 11px;
+  }
+
   .save-shortcut kbd {
     height: 17px;
     font-size: 10px;
@@ -2205,6 +2301,11 @@ h2 {
   .save-shortcut {
     gap: 12px;
     margin-top: 6px;
+    line-height: 17px;
+  }
+
+  .carry-summary {
+    margin-top: 5px;
     line-height: 17px;
   }
 

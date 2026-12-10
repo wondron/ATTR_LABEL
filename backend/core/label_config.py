@@ -1,6 +1,6 @@
-"""标注选项配置：具体型号、容器、附件类别和各字段默认值，读取自 config/labels.json。
+"""标注选项配置：具体型号、容器、附件类别、数据类型和各字段默认值，读取自 config/labels.json。
 
-容器、附件、层位的“无”，附件的“遮挡”，以及型号的“未知”“无”带有固定的互斥规则或训练语义，
+容器、附件、层位、数据类型的“无”，附件的“遮挡”，以及型号的“未知”“无”带有固定的互斥规则或训练语义，
 由代码追加，不写在配置文件中。层位选项按型号的最大层数生成。修改配置后需重启服务生效。
 """
 
@@ -11,6 +11,8 @@ import math
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, NoReturn
+
+from backend.core.ingredients import normalize_recipe_ingredients
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -24,10 +26,11 @@ DEVICE_NONE = "无"  # 不是一体机内部
 RESERVED_NAMES = frozenset({NONE_OPTION, ACCESSORY_OCCLUDED, DEVICE_UNKNOWN, "未知型号", "未指定", "None", "none", "null"})
 MAX_RACK_COUNT = 20
 
-TOP_LEVEL_KEYS = ("device_models", "container_types", "accessory_types", "defaults")
+TOP_LEVEL_KEYS = ("device_models", "container_types", "accessory_types", "data_types", "defaults")
 FIELD_NAMES = (
     "food_name",
     "recipe_name",
+    "recipe_ingredients",
     "food_count",
     "quality",
     "main_food_quality",
@@ -37,10 +40,12 @@ FIELD_NAMES = (
     "accessory_type",
     "rack_level",
     "food_size",
+    "data_type",
 )
 BUILTIN_DEFAULTS: dict[str, Any] = {
     "food_name": NONE_OPTION,
     "recipe_name": NONE_OPTION,
+    "recipe_ingredients": None,  # 菜谱食材列表，默认为空
     "food_count": None,
     "quality": None,
     "main_food_quality": None,
@@ -50,6 +55,7 @@ BUILTIN_DEFAULTS: dict[str, Any] = {
     "accessory_type": [NONE_OPTION],
     "rack_level": [NONE_OPTION],
     "food_size": None,
+    "data_type": NONE_OPTION,
 }
 
 Fail = Callable[[str], NoReturn]
@@ -72,6 +78,7 @@ class LabelConfig:
     device_models: tuple[DeviceModel, ...]
     container_types: tuple[str, ...]  # 不含“无”
     accessory_types: tuple[str, ...]  # 不含“无”“遮挡”
+    data_types: tuple[str, ...] = ()  # 不含“无”
     defaults: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -89,6 +96,10 @@ class LabelConfig:
     @property
     def accessory_options(self) -> tuple[str, ...]:
         return (NONE_OPTION, *self.accessory_types, ACCESSORY_OCCLUDED)
+
+    @property
+    def data_type_options(self) -> tuple[str, ...]:
+        return (NONE_OPTION, *self.data_types)
 
     @property
     def rack_levels(self) -> tuple[str, ...]:
@@ -123,15 +134,20 @@ def load_label_config(path: str | Path | None = None) -> LabelConfig:
         device_models=_device_models(raw.get("device_models"), fail),
         container_types=_names(raw.get("container_types"), "container_types", fail),
         accessory_types=_names(raw.get("accessory_types"), "accessory_types", fail),
+        # 没有这一项的旧配置只有“无”
+        data_types=_names(raw.get("data_types", []), "data_types", fail, allow_empty=True),
     )
     options = {
         "device_model": config.device_choices,
         "container_type": config.container_options,
         "accessory_type": config.accessory_options,
         "rack_level": config.rack_levels,
+        "data_type": config.data_type_options,
     }
     defaults = _defaults(raw.get("defaults", {}), options, fail)
-    return LabelConfig(config.path, config.device_models, config.container_types, config.accessory_types, defaults)
+    return LabelConfig(
+        config.path, config.device_models, config.container_types, config.accessory_types, config.data_types, defaults,
+    )
 
 
 def _check_name(value: Any, where: str, seen: set[str], fail: Fail) -> str:
@@ -146,9 +162,9 @@ def _check_name(value: Any, where: str, seen: set[str], fail: Fail) -> str:
     return name
 
 
-def _names(value: Any, key: str, fail: Fail) -> tuple[str, ...]:
-    if not isinstance(value, list) or not value:
-        fail(f"{key} 必须是非空的名称列表")
+def _names(value: Any, key: str, fail: Fail, *, allow_empty: bool = False) -> tuple[str, ...]:
+    if not isinstance(value, list) or (not value and not allow_empty):
+        fail(f"{key} 必须是{'' if allow_empty else '非空的'}名称列表")
     seen: set[str] = set()
     return tuple(_check_name(item, key, seen, fail) for item in value)
 
@@ -192,6 +208,15 @@ def _check_default(key: str, value: Any, options: dict[str, tuple[str, ...]], fa
         if not isinstance(value, str):
             fail(f"defaults.{key} 必须是字符串")
         return value.strip() or NONE_OPTION
+    if key == "recipe_ingredients":
+        try:
+            return normalize_recipe_ingredients(value)
+        except ValueError as exc:
+            fail(f"defaults.recipe_ingredients 必须是 null 或用空格分开的中文食材：{exc}")
+    if key == "data_type":
+        if value not in options["data_type"]:
+            fail(f"defaults.data_type 必须是 {list(options['data_type'])} 之一，实际为 {value!r}")
+        return value
     if key in ("food_count", "food_size"):
         minimum = 0 if key == "food_count" else 1
         if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value < minimum):

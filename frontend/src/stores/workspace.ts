@@ -10,14 +10,14 @@ import { postStatistics } from '@/api/statistics'
 import type { AnnotationDocument, AnnotationResponse, AnnotationValues, DirectoryListing, ImageListItem, StatisticsResponse } from '@/api/types'
 import type { FieldName } from '@/api/types'
 import {
-  carriedNames,
   createEmptyAnnotations,
   normaliseAnnotations,
   serialiseAnnotations,
   validateDraft,
   type AnnotationDraft,
-  type CarriedValues,
 } from '@/domain/annotations'
+import { carriedText, carriedTitle, keptText, keptTitle, planCarry } from '@/domain/carry'
+import { recipeIngredientsAlertText, recipeIngredientsError } from '@/domain/ingredients'
 import {
   annotationFilterDefinitions,
   listFilteredImages,
@@ -35,6 +35,7 @@ import {
   stopImageRealtimeSync,
 } from '@/composables/useImageEvents'
 import { changeZoom, fitImage } from '@/composables/useZoom'
+import { useCarrySettingsStore } from './carrySettings'
 import { useDirectoryBrowserStore } from './directoryBrowser'
 import { useDownloadsStore } from './downloads'
 import { useEditorStore } from './editor'
@@ -78,13 +79,8 @@ function errorDetail(error: ApiError): Record<string, unknown> | null {
 
 const ABSOLUTE_PATH_HINT = '请输入服务器上的绝对路径，例如 /data/label 或 D:\\label。'
 
-/** “保存并带入下一张”带入的字段，按表单顺序；其余属性不带入。 */
-const CARRIED_FIELDS = ['food_name', 'recipe_name', 'device_model'] as const satisfies ReadonlyArray<keyof CarriedValues>
-const CARRIED_LABELS: Record<keyof CarriedValues, string> = {
-  food_name: '食物名称',
-  recipe_name: '菜谱名称',
-  device_model: '设备型号',
-}
+/** 同一个错误的食材列表在这段时间内只弹一次窗（离开输入框后紧接着点保存时）。 */
+const INGREDIENTS_ALERT_DEDUPE_MS = 1500
 
 export const useWorkspaceStore = defineStore('workspace', () => {
   const session = useSessionStore()
@@ -420,6 +416,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     'rack_level',
     'food_size',
     'recipe_name',
+    'recipe_ingredients',
+    'data_type',
   ]
 
   const FIELD_FOCUS_IDS: Record<FieldName, string> = {
@@ -434,6 +432,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     accessory_type: 'accessoryChoices',
     rack_level: 'rackChoices',
     food_size: 'foodSizeInput',
+    recipe_ingredients: 'recipeIngredientsInput',
+    data_type: 'dataTypeChoices',
   }
 
   function updateDirtyPresentation(): void {
@@ -481,6 +481,11 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       return
     } else if (name === 'food_name' || name === 'recipe_name') {
       next[name] = value.trim()
+    } else if (name === 'recipe_ingredients') {
+      // 保留输入框中的原文，输入时光标不会跳动；保存时再统一空格
+      next.recipe_ingredients = value
+    } else if (name === 'data_type') {
+      next.data_type = value
     } else {
       next[name] = value.trim()
     }
@@ -515,6 +520,32 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     if (typeof focusTarget.focus === 'function') focusTarget.focus({ preventScroll: true })
   }
 
+  let lastIngredientsAlert: { value: string; at: number } | null = null
+
+  /** 菜谱食材列表不符合要求时弹窗提醒；同一内容刚提醒过就不再弹。 */
+  function alertRecipeIngredients(value: string): void {
+    const now = Date.now()
+    if (
+      lastIngredientsAlert
+      && lastIngredientsAlert.value === value
+      && now - lastIngredientsAlert.at < INGREDIENTS_ALERT_DEDUPE_MS
+    ) return
+    window.alert(recipeIngredientsAlertText(value))
+    // 弹窗会一直等到点确定，从关闭时算起
+    lastIngredientsAlert = { value, at: Date.now() }
+  }
+
+  /** 离开菜谱食材列表输入框时检查，不符合要求时标出并弹窗。 */
+  function checkRecipeIngredients(): boolean {
+    if (!editor.currentImage || editor.loadingAnnotation) return true
+    const value = editor.draft.recipe_ingredients
+    const message = recipeIngredientsError(value)
+    if (!message) return true
+    editor.setValidationErrors({ ...editor.fieldErrors, recipe_ingredients: message })
+    alertRecipeIngredients(value)
+    return false
+  }
+
   function validateCurrentDraft(): boolean {
     editor.clearValidationErrors()
     const errors = validateDraft(editor.draft, session.options)
@@ -523,6 +554,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     editor.setValidationErrors(errors)
     const first = FIELD_ORDER.find((name) => errors[name]) ?? names[0]
     if (first) focusFirstInvalid(first)
+    if (errors.recipe_ingredients) alertRecipeIngredients(editor.draft.recipe_ingredients)
     return false
   }
 
@@ -534,58 +566,32 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
   }
 
-  /** 列举字段：一项原样，两项用“和”，三项起前面用顿号。 */
-  function joinLabels(labels: string[]): string {
-    if (labels.length <= 1) return labels.join('')
-    return `${labels.slice(0, -1).join('、')}和${labels[labels.length - 1]}`
-  }
-
-  /** 标题里的类别：食物名称、菜谱名称合称“名称”，设备型号单列。 */
-  function carriedCategory(fields: Array<keyof CarriedValues>): string {
-    const parts: string[] = []
-    if (fields.some((field) => field !== 'device_model')) parts.push('名称')
-    if (fields.includes('device_model')) parts.push('设备型号')
-    return parts.join('和')
-  }
-
-  function applyCarriedNames(names: CarriedValues, targetId: string): void {
+  /**
+   * 把上一张的属性带入刚进入的这一张。带入哪些属性由本机设置决定（见 stores/carrySettings.ts），
+   * 只填入这一张还是默认值的属性，已有不同的值时保留并提示。
+   */
+  function applyCarriedValues(source: AnnotationDraft, fields: readonly FieldName[], targetId: string): void {
     if (
-      !editor.currentImage
+      !fields.length
+      || !editor.currentImage
       || imageKey(editor.currentImage) !== imageKey(targetId)
       || editor.loadingAnnotation
       || editor.annotationLoadFailed
       || editor.saving
     ) return
     const defaults = createEmptyAnnotations(session.config)
-    const filled: Array<keyof CarriedValues> = []
-    const kept: Array<keyof CarriedValues> = []
-    const next = { ...editor.draft }
-    for (const field of CARRIED_FIELDS) {
-      const value = names[field]
-      if (!value || value === defaults[field]) continue
-      if (next[field] === defaults[field]) {
-        next[field] = value
-        filled.push(field)
-      } else if (next[field] !== value) {
-        kept.push(field)
-      }
-    }
-    const labels = (fields: Array<keyof CarriedValues>) => joinLabels(fields.map((field) => CARRIED_LABELS[field]))
-    if (filled.length) {
-      editor.draft = next
+    const plan = planCarry(source, editor.draft, defaults, fields)
+    if (plan.filled.length) {
+      editor.draft = plan.next
       markDirty()
-      editor.setBanner(
-        'draft',
-        `已带入${carriedCategory(filled)}`,
-        `已从上一张带入${labels(filled)}，核对其余属性后保存。`,
-      )
+      editor.setBanner('draft', carriedTitle(plan.filled), carriedText(plan.filled))
     }
-    if (kept.length) {
-      toasts.show(`保留已有${carriedCategory(kept)}`, `这张已有${labels(kept)}，未用上一张的值覆盖。`, 'info')
+    if (plan.kept.length) {
+      toasts.show(keptTitle(plan.kept), keptText(plan.kept), 'info')
     }
   }
 
-  async function saveAnnotation(moveNext = false, options?: { carryNames?: boolean }): Promise<boolean> {
+  async function saveAnnotation(moveNext = false, options?: { carry?: boolean }): Promise<boolean> {
     const guards = useGuardsStore()
     if (
       !editor.currentImage
@@ -597,14 +603,16 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       || session.stale
     ) return false
 
-    const carry = Boolean(moveNext && options?.carryNames)
+    const carry = Boolean(moveNext && options?.carry)
+    // 点击时的设置为准，保存期间改了设置不影响这一次
+    const carryFields = carry ? [...useCarrySettingsStore().fields] : []
     if (!editor.dirty && editor.annotationExists && !editor.annotationInvalid) {
       if (moveNext) {
-        const names = carry ? carriedNames(editor.draft) : null
+        const source = carry ? normaliseAnnotations(editor.draft) : null
         const index = guards.currentFilteredIndex
         const target = index >= 0 ? images.filtered[index + 1] : undefined
         await moveRelative(1)
-        if (names && target) applyCarriedNames(names, target.image_id)
+        if (source && target) applyCarriedValues(source, carryFields, target.image_id)
       }
       return true
     }
@@ -678,7 +686,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         editor.saving = false
         if (images.filtered.some((item) => imageKey(item) === imageKey(nextImageId))) {
           await selectImage(nextImageId, { skipPrompt: true })
-          if (carry) applyCarriedNames(carriedNames(savedAnnotations as unknown as Partial<Record<string, unknown>>), nextImageId)
+          if (carry) {
+            const source = normaliseAnnotations(savedAnnotations as unknown as Partial<Record<string, unknown>>)
+            applyCarriedValues(source, carryFields, nextImageId)
+          }
         }
       }
       if (Object.keys(images.annotationFilters).length && !editedWhileSaving) {
@@ -724,7 +735,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   function setDialogOpenClass(): void {
-    const open = ['annotationFilterDialog', 'statisticsDialog', 'dataDirectoryDialog'].some((id) => {
+    const open = ['annotationFilterDialog', 'statisticsDialog', 'dataDirectoryDialog', 'carrySettingsDialog'].some((id) => {
       const dialog = dialogElement(id)
       return Boolean(dialog?.open)
     })
@@ -1308,6 +1319,23 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     setDialogOpenClass()
   }
 
+  function openCarrySettings(): void {
+    const dialog = dialogElement('carrySettingsDialog')
+    if (!dialog || dialog.open) return
+    dialog.showModal()
+    document.body.classList.add('dialog-open')
+    const first = dialog.querySelector('input')
+    if (first instanceof HTMLElement) first.focus()
+  }
+
+  function closeCarrySettings(): void {
+    const dialog = dialogElement('carrySettingsDialog')
+    if (dialog?.open) dialog.close()
+    setDialogOpenClass()
+    const openButton = document.getElementById('openCarrySettingsButton')
+    if (openButton instanceof HTMLButtonElement) openButton.focus()
+  }
+
   function annotationFilterBusy(): boolean {
     return editor.saving || editor.deleting || editor.loadingAnnotation
       || useDirectoryBrowserStore().switchingFolder
@@ -1634,8 +1662,11 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     updateField,
     handleChoiceChange,
     markDirty,
+    checkRecipeIngredients,
     saveAnnotation,
-    applyCarriedNames,
+    applyCarriedValues,
+    openCarrySettings,
+    closeCarrySettings,
     deleteCurrentImage,
     applyDeletedImageState,
     reconcileFilteredSelection,
